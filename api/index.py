@@ -24,3 +24,8 @@ except Exception as e:
             "python_version": sys.version,
             "sys_path": sys.path,
         }
+
+@app.get("/api/ping")
+@app.get("/ping")
+def ping():
+    return {"ping": "pong", "python": sys.version}
