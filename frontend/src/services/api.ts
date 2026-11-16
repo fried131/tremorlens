@@ -1,0 +1,154 @@
+import {
+  GlobalKPIs,
+  Earthquake,
+  PakistanIntelligence,
+  MagnitudeFrequencyData,
+  DepthAnalyticsData,
+  TemporalAnalyticsData,
+  ComparisonAnalyticsData,
+  OperationsData,
+  IngestCaptureStatus,
+} from '../types';
+
+const API_BASE = String((import.meta as any).env?.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+
+export async function fetchHealth(): Promise<{ status: string; database_connected: boolean; table_counts: Record<string, number> }> {
+  try {
+    const res = await fetch(`${API_BASE}/health`);
+    if (!res.ok) throw new Error('Health check failed');
+    return await res.json();
+  } catch (err) {
+    return { status: 'offline', database_connected: false, table_counts: {} };
+  }
+}
+
+export async function fetchKPIs(): Promise<GlobalKPIs> {
+  const res = await fetch(`${API_BASE}/kpi`);
+  if (!res.ok) throw new Error('Failed to fetch KPIs');
+  return res.json();
+}
+
+export interface EventsQuery {
+  page?: number;
+  pageSize?: number;
+  minMag?: number;
+  maxMag?: number;
+  minDepth?: number;
+  maxDepth?: number;
+  startDate?: string;
+  endDate?: string;
+  region?: string;
+  sourceLabel?: string;
+  search?: string;
+  sortBy?: string;
+  sortDir?: string;
+}
+
+export interface EventsResponse {
+  items: Earthquake[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export async function fetchEvents(params: EventsQuery = {}): Promise<EventsResponse> {
+  const query = new URLSearchParams();
+  if (params.page) query.append('page', params.page.toString());
+  if (params.pageSize) query.append('page_size', params.pageSize.toString());
+  if (params.minMag !== undefined && params.minMag !== null) query.append('min_mag', params.minMag.toString());
+  if (params.maxMag !== undefined && params.maxMag !== null) query.append('max_mag', params.maxMag.toString());
+  if (params.minDepth !== undefined && params.minDepth !== null) query.append('min_depth', params.minDepth.toString());
+  if (params.maxDepth !== undefined && params.maxDepth !== null) query.append('max_depth', params.maxDepth.toString());
+  if (params.startDate) query.append('start_date', params.startDate);
+  if (params.endDate) query.append('end_date', params.endDate);
+  if (params.region) query.append('region', params.region);
+  if (params.sourceLabel) query.append('source_label', params.sourceLabel);
+  if (params.search) query.append('search', params.search);
+  if (params.sortBy) query.append('sort_by', params.sortBy);
+  if (params.sortDir) query.append('sort_dir', params.sortDir);
+
+  const res = await fetch(`${API_BASE}/events?${query.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch events');
+  return res.json();
+}
+
+export async function fetchGeoJSON(minMag: number = 4.5, limit: number = 2500, region?: string): Promise<any> {
+  const query = new URLSearchParams({ min_mag: minMag.toString(), limit: limit.toString() });
+  if (region) query.append('region', region);
+  const res = await fetch(`${API_BASE}/events/geojson?${query.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch GeoJSON');
+  return res.json();
+}
+
+export async function fetchPakistanIntelligence(): Promise<PakistanIntelligence> {
+  const res = await fetch(`${API_BASE}/pakistan`);
+  if (!res.ok) throw new Error('Failed to fetch Pakistan intelligence');
+  return res.json();
+}
+
+export async function fetchMagnitudeFrequency(): Promise<MagnitudeFrequencyData> {
+  const res = await fetch(`${API_BASE}/analytics/magnitude-frequency`);
+  if (!res.ok) throw new Error('Failed to fetch magnitude-frequency analytics');
+  return res.json();
+}
+
+export async function fetchDepthAnalytics(): Promise<DepthAnalyticsData> {
+  const res = await fetch(`${API_BASE}/analytics/depth`);
+  if (!res.ok) throw new Error('Failed to fetch depth analytics');
+  return res.json();
+}
+
+export async function fetchTemporalAnalytics(): Promise<TemporalAnalyticsData> {
+  const res = await fetch(`${API_BASE}/analytics/temporal`);
+  if (!res.ok) throw new Error('Failed to fetch temporal analytics');
+  return res.json();
+}
+
+export async function fetchComparisonAnalytics(): Promise<ComparisonAnalyticsData> {
+  const res = await fetch(`${API_BASE}/comparison`);
+  if (!res.ok) throw new Error('Failed to fetch comparison analytics');
+  return res.json();
+}
+
+export async function fetchOperationsIntelligence(): Promise<OperationsData> {
+  const res = await fetch(`${API_BASE}/operations`);
+  if (!res.ok) throw new Error('Failed to fetch operations intelligence');
+  return res.json();
+}
+
+export async function startDataCapture(payload: {
+  startDate: string;
+  endDate: string;
+  minMagnitude?: number;
+}): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/ingest/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      start_date: payload.startDate,
+      end_date: payload.endDate,
+      min_magnitude: payload.minMagnitude ?? 4.5,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to start capture' }));
+    throw new Error(err.detail || 'Failed to start capture');
+  }
+  return res.json();
+}
+
+export async function stopDataCapture(): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/ingest/stop`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) throw new Error('Failed to stop capture');
+  return res.json();
+}
+
+export async function fetchDataCaptureStatus(): Promise<IngestCaptureStatus> {
+  const res = await fetch(`${API_BASE}/ingest/status`);
+  if (!res.ok) throw new Error('Failed to fetch capture status');
+  return res.json();
+}
