@@ -24,7 +24,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import desc, func, select, text
@@ -87,6 +87,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def ensure_api_prefix(request: Request, call_next):
+    """Ensure routes match whether Vercel passes /api/path or strips it to /path."""
+    if not request.scope["path"].startswith("/api"):
+        request.scope["path"] = "/api" + request.scope["path"]
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
