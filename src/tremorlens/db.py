@@ -131,7 +131,10 @@ def get_engine(database_url: str | Any) -> Engine:
     """Create and return a SQLAlchemy Engine."""
     if hasattr(database_url, "DATABASE_URL"):
         database_url = database_url.DATABASE_URL
-    return create_engine(str(database_url), pool_pre_ping=True)
+    url_str = str(database_url)
+    if url_str.startswith("postgresql://") and not url_str.startswith("postgresql+"):
+        url_str = url_str.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return create_engine(url_str, pool_pre_ping=True)
 
 
 def get_session_factory(engine: Engine) -> sessionmaker[Session]:

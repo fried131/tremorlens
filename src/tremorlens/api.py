@@ -61,9 +61,17 @@ else:
     load_dotenv()
 
 # Reload settings from env
-db_url = os.getenv("DATABASE_URL", settings.DATABASE_URL)
-engine = get_engine(db_url)
-SessionFactory = get_session_factory(engine)
+db_url = os.getenv("DATABASE_URL", settings.DATABASE_URL).strip().strip("'\"")
+if db_url.startswith("postgresql://") and not db_url.startswith("postgresql+"):
+    db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+try:
+    engine = get_engine(db_url)
+    SessionFactory = get_session_factory(engine)
+except Exception as exc:
+    print(f"Warning: database engine initialization failed: {exc}")
+    engine = None
+    SessionFactory = None
 
 app = FastAPI(
     title="TremorLens API",
@@ -93,6 +101,18 @@ def get_db():
         session.close()
 
 
+def get_db_session() -> Session:
+    """Lazily initialize and return a database session, resilient to serverless cold starts."""
+    global SessionFactory, engine
+    if SessionFactory is None:
+        curr_url = os.getenv("DATABASE_URL", settings.DATABASE_URL).strip().strip("'\"")
+        if curr_url.startswith("postgresql://") and not curr_url.startswith("postgresql+"):
+            curr_url = curr_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+        engine = get_engine(curr_url)
+        SessionFactory = get_session_factory(engine)
+    return SessionFactory()
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -103,7 +123,7 @@ def health_check() -> dict[str, Any]:
     db_ok = False
     counts = {}
     try:
-        with SessionFactory() as session:
+        with get_db_session() as session:
             session.execute(text("SELECT 1"))
             db_ok = True
             counts["events_clean"] = session.scalar(select(func.count(EventClean.id))) or 0
@@ -126,7 +146,7 @@ def health_check() -> dict[str, Any]:
 @app.get("/api/kpi")
 def get_global_kpis() -> dict[str, Any]:
     """Get high-level KPIs for the global intelligence dashboard."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         # If events_clean has data, compute from database
         total = session.scalar(select(func.count(EventClean.id))) or 0
         if total > 0:
@@ -199,7 +219,7 @@ def get_events(
     sort_dir: str = Query("desc"),
 ) -> dict[str, Any]:
     """Retrieve paginated, filterable, and sortable earthquake records."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         query = select(EventClean)
 
         if min_mag is not None:
@@ -289,7 +309,7 @@ def get_events_geojson(
     region: Optional[str] = Query(None),
 ) -> dict[str, Any]:
     """Return lightweight GeoJSON FeatureCollection for MapLibre / Deck.gl."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         query = select(
             EventClean.id,
             EventClean.latitude,
@@ -353,7 +373,7 @@ def export_events_csv(
     limit: int = Query(5000, le=50000),
 ):
     """Export filtered earthquake records as a downloadable CSV."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         query = select(EventClean)
         if min_mag is not None:
             query = query.where(EventClean.magnitude >= min_mag)
@@ -390,7 +410,7 @@ def export_events_csv(
 @app.get("/api/pakistan")
 def get_pakistan_intelligence() -> dict[str, Any]:
     """Dedicated scientific intelligence for Pakistan and the Hindu Kush seismic zone."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         # Spatial bounding box for Pakistan & Hindu Kush: Lat [23.5, 37.5], Lon [60.5, 78.5]
         pk_query = select(EventClean).where(
             EventClean.latitude >= 23.5,
@@ -665,7 +685,7 @@ def get_comparison_analytics() -> dict[str, Any]:
 @app.get("/api/operations")
 def get_operations_intelligence() -> dict[str, Any]:
     """ETL Pipeline operations intelligence, historical coverage, and audit runs."""
-    with SessionFactory() as session:
+    with get_db_session() as session:
         # Load actual runs from ingest_runs table
         runs = session.execute(
             select(IngestRun).order_by(IngestRun.started_at.desc()).limit(20)
@@ -902,7 +922,7 @@ def _upsert_reconciled_incremental(session: Session, df: pd.DataFrame) -> int:
 
 def _live_ingest_worker(req: IngestRequest):
     state = global_ingest_state
-    session = SessionFactory()
+    session = get_db_session()
     started_at = datetime.now(timezone.utc)
 
     try:
