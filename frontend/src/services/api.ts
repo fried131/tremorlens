@@ -181,11 +181,11 @@ export async function loginUser(username: string, password: string): Promise<{ u
     }
   }
 
-  // Guaranteed fallback authentication check for rolando:messi
-  if (normalizedUser === 'rolando' && normalizedPwd === 'messi') {
-    const fallbackToken = 'tlen_auth_rolando_messi_2026';
-    saveAuthSession({ username: 'rolando', token: fallbackToken });
-    return { username: 'rolando', token: fallbackToken };
+  // Guaranteed fallback authentication check for ronaldo:messi9899
+  if (normalizedUser === 'ronaldo' && normalizedPwd === 'messi9899') {
+    const fallbackToken = 'tlen_auth_ronaldo_messi9899_2026';
+    saveAuthSession({ username: 'ronaldo', token: fallbackToken });
+    return { username: 'ronaldo', token: fallbackToken };
   }
 
   throw new Error('Invalid operator credentials. Access denied.');

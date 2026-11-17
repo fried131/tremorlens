@@ -122,12 +122,12 @@ def get_db_session() -> Session:
 
 
 # ---------------------------------------------------------------------------
-# Operator Authentication & Access Control (rolando:messi)
+# Operator Authentication & Access Control (ronaldo:messi9899)
 # ---------------------------------------------------------------------------
 
-OPERATOR_USER = "rolando"
-OPERATOR_PASS = "messi"
-OPERATOR_TOKEN = "tlen_auth_rolando_messi_2026"
+OPERATOR_USER = "ronaldo"
+OPERATOR_PASS = "messi9899"
+OPERATOR_TOKEN = "tlen_auth_ronaldo_messi9899_2026"
 
 
 class LoginRequest(BaseModel):
@@ -136,7 +136,7 @@ class LoginRequest(BaseModel):
 
 
 def verify_operator_token(request: Request) -> bool:
-    """Validate Bearer token, custom header, or Basic Auth for rolando:messi."""
+    """Validate Bearer token, custom header, or Basic Auth for ronaldo:messi9899."""
     token_hdr = request.headers.get("x-tremorlens-auth")
     if token_hdr and token_hdr.strip() == OPERATOR_TOKEN:
         return True
@@ -164,7 +164,7 @@ def verify_operator_token(request: Request) -> bool:
 
 @app.post("/api/auth/login")
 def auth_login(req: LoginRequest) -> dict[str, Any]:
-    """Authenticate operator credentials (rolando:messi)."""
+    """Authenticate operator credentials (ronaldo:messi9899)."""
     if req.username.strip().lower() == OPERATOR_USER and req.password.strip() == OPERATOR_PASS:
         return {
             "status": "authenticated",
@@ -1200,7 +1200,7 @@ def start_data_capture(req: IngestRequest, request: Request) -> dict[str, Any]:
     if not verify_operator_token(request):
         raise HTTPException(
             status_code=401,
-            detail="Operator authentication required (username: rolando) to execute live data capture.",
+            detail="Operator authentication required (username: ronaldo) to execute live data capture.",
         )
     state = global_ingest_state
     with state.lock:
@@ -1239,7 +1239,7 @@ def stop_data_capture(request: Request) -> dict[str, Any]:
     if not verify_operator_token(request):
         raise HTTPException(
             status_code=401,
-            detail="Operator authentication required (username: rolando) to halt live data capture.",
+            detail="Operator authentication required (username: ronaldo) to halt live data capture.",
         )
     state = global_ingest_state
     with state.lock:

@@ -50,7 +50,7 @@ export const OverviewView: React.FC = () => {
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState<boolean>(true);
 
-  // Operator Security Auth State (rolando:messi)
+  // Operator Security Auth State (ronaldo:messi9899)
   const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<'start' | 'stop' | null>(null);
@@ -440,7 +440,7 @@ export const OverviewView: React.FC = () => {
                   disabled={captureActionLoading}
                   onClick={triggerStart}
                   className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
-                  title="Operator password required (rolando:messi)"
+                  title="Operator password required (ronaldo:messi9899)"
                 >
                   <Lock className="w-4 h-4 text-slate-950 stroke-[2.5]" />
                   <span>START CAPTURE (PASSWORD REQUIRED)</span>
@@ -833,7 +833,7 @@ export const OverviewView: React.FC = () => {
         onClose={() => setSelectedEvent(null)}
       />
 
-      {/* Operator Security Authentication Gate (rolando:messi) */}
+      {/* Operator Security Authentication Gate (ronaldo:messi9899) */}
       <OperatorAuthModal
         isOpen={isAuthModalOpen}
         onClose={() => {
