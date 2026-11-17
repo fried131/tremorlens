@@ -118,7 +118,6 @@ export const OverviewView: React.FC = () => {
         } else if (interval) {
           clearInterval(interval);
           interval = null;
-          loadOverviewData();
         }
       } catch (err) {
         console.error('Failed checking status', err);
@@ -221,7 +220,6 @@ export const OverviewView: React.FC = () => {
         setCaptureError(res.message);
       } else {
         setIsCapturing(false);
-        setTimeout(loadOverviewData, 1500);
       }
     } catch (err: any) {
       setCaptureError(err?.message || 'Failed to stop capture');

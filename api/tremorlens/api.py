@@ -1126,57 +1126,7 @@ def _live_ingest_worker(req: IngestRequest):
             state.records_loaded_clean += inserted_count
             session.commit()
 
-            # Broadcast latest events directly from PostgreSQL with real database IDs!
-            latest_sample = []
-            try:
-                recent_db_events = session.execute(
-                    select(EventClean).order_by(desc(EventClean.id)).limit(40)
-                ).scalars().all()
-                for e in recent_db_events:
-                    latest_sample.append({
-                        "id": int(e.id),
-                        "magnitude": float(e.magnitude),
-                        "depth": float(e.depth),
-                        "latitude": float(e.latitude),
-                        "longitude": float(e.longitude),
-                        "time": e.time.isoformat() if e.time else "",
-                        "region": str(e.region or "Unknown"),
-                        "source_label": str(e.source_label or "both"),
-                        "is_default_depth": bool(e.is_default_depth),
-                        "usgs_id": e.usgs_id,
-                        "emsc_id": e.emsc_id,
-                    })
-            except Exception as e_sample:
-                state.log("WARN", "SAMPLE FETCH", f"Could not build sample batch: {e_sample}")
-
-            try:
-                curr_total = session.scalar(select(func.count(EventClean.id))) or 0
-                m5 = session.scalar(select(func.count(EventClean.id)).where(EventClean.magnitude >= 5.0)) or 0
-                m6 = session.scalar(select(func.count(EventClean.id)).where(EventClean.magnitude >= 6.0)) or 0
-                m7 = session.scalar(select(func.count(EventClean.id)).where(EventClean.magnitude >= 7.0)) or 0
-                avg_m = session.scalar(select(func.avg(EventClean.magnitude))) or 0.0
-                avg_d = session.scalar(select(func.avg(EventClean.depth))) or 0.0
-                both_c = session.scalar(select(func.count(EventClean.id)).where(EventClean.source_label == "both")) or 0
-                max_m = session.scalar(select(func.max(EventClean.magnitude))) or 0.0
-                state.live_kpis = {
-                    "total_earthquakes": curr_total,
-                    "m4_5_plus": curr_total,
-                    "m5_0_plus": m5,
-                    "m6_0_plus": m6,
-                    "m7_0_plus": m7,
-                    "avg_magnitude": round(float(avg_m), 2),
-                    "avg_depth_km": round(float(avg_d), 1),
-                    "match_rate_pct": round(100.0 * both_c / max(curr_total, 1), 1),
-                    "both_count": both_c,
-                    "max_magnitude": round(float(max_m), 1),
-                }
-            except Exception:
-                pass
-
-            state.latest_batch = latest_sample
-            state.log("SUCCESS", "PERSISTED", f"Batch saved: +{inserted_count} new events committed to Neon PostgreSQL (Total Clean in DB: {curr_total})")
-
-            time.sleep(0.3)
+            state.log("SUCCESS", "PERSISTED", f"Window {w_start[:10]} -> {w_end[:10]}: +{inserted_count} reconciled clean events saved to Neon PostgreSQL.")
 
         final_status = "stopped_by_user" if state.cancel_requested else "success"
         state.progress_pct = 100.0 if final_status == "success" else state.progress_pct

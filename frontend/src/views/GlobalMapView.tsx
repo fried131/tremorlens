@@ -44,39 +44,57 @@ export const GlobalMapView: React.FC = () => {
   const [selectedSource, setSelectedSource] = useState<string>('all');
   const [selectedRegion, setSelectedRegion] = useState<string>('all');
 
-  // Replay State
+  // Replay & Timeline Range Scroll Bar State (1996 - Today)
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(10);
-  const [startDate, setStartDate] = useState<string>('2000-01-01');
-  const [endDate, setEndDate] = useState<string>('2026-12-31');
+  const [startDate, setStartDate] = useState<string>('1996-01-01');
+  const [endDate, setEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
 
-  // Fast single-request data loader with memory caching
-  const loadData = useCallback(async (forceRefresh = false) => {
-    setLoading(true);
-    try {
-      const res = await fetchFastMapEvents({
-        pageSize: 1000,
-        minMag: 4.5,
-        forceRefresh,
-      });
-      setAllEvents(res.items);
-      setTotalDatabaseCount(res.total);
+  // Fast single-request data loader with memory caching and pool accumulation
+  const loadData = useCallback(
+    async (options?: { start?: string; end?: string; forceRefresh?: boolean }) => {
+      const start = options?.start ?? startDate;
+      const end = options?.end ?? endDate;
+      const forceRefresh = options?.forceRefresh ?? false;
 
-      if (res.items.length > 0) {
-        const sorted = [...res.items].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
-        setStartDate(sorted[0].time.slice(0, 10));
-        setEndDate(sorted[sorted.length - 1].time.slice(0, 10));
+      setLoading(true);
+      try {
+        const res = await fetchFastMapEvents({
+          startDate: start,
+          endDate: end,
+          pageSize: 1000,
+          minMag: 4.5,
+          forceRefresh,
+        });
+
+        setAllEvents((prev) => {
+          const idSet = new Set(prev.map((e) => e.id));
+          const newItems = res.items.filter((e) => !idSet.has(e.id));
+          if (newItems.length === 0 && prev.length > 0) return prev;
+          return [...prev, ...newItems];
+        });
+
+        setTotalDatabaseCount(res.total);
+      } catch (err) {
+        console.error('Failed to load map events', err);
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      console.error('Failed to load map events', err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [startDate, endDate]
+  );
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, []);
+
+  // Debounced background fetch for custom selected windows to expand event pool
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadData({ start: startDate, end: endDate });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [startDate, endDate]);
 
   // Apply filters
   const filteredEvents = useMemo(() => {
@@ -231,7 +249,7 @@ export const GlobalMapView: React.FC = () => {
             {displayedEvents.length.toLocaleString()} / {totalDatabaseCount.toLocaleString()} EVENTS
           </Badge>
           <button
-            onClick={() => loadData(true)}
+            onClick={() => loadData({ forceRefresh: true })}
             className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors cursor-pointer"
             title="Fast refresh catalogue from Neon DB"
           >

@@ -81,11 +81,22 @@ export async function fetchFastMapEvents(params: {
   maxMag?: number;
   region?: string;
   sourceLabel?: string;
+  startDate?: string;
+  endDate?: string;
   pageSize?: number;
   forceRefresh?: boolean;
 } = {}): Promise<{ items: Earthquake[]; total: number }> {
-  const { minMag = 4.5, maxMag, region, sourceLabel, pageSize = 1000, forceRefresh = false } = params;
-  const cacheKey = `${minMag}_${maxMag || ''}_${region || ''}_${sourceLabel || ''}_${pageSize}`;
+  const {
+    minMag = 4.5,
+    maxMag,
+    region,
+    sourceLabel,
+    startDate = '1996-01-01',
+    endDate,
+    pageSize = 1000,
+    forceRefresh = false,
+  } = params;
+  const cacheKey = `${minMag}_${maxMag || ''}_${region || ''}_${sourceLabel || ''}_${startDate || ''}_${endDate || ''}_${pageSize}`;
 
   if (!forceRefresh && mapEventsCache.has(cacheKey)) {
     const cached = mapEventsCache.get(cacheKey)!;
@@ -99,6 +110,8 @@ export async function fetchFastMapEvents(params: {
     pageSize,
     minMag,
     maxMag,
+    startDate,
+    endDate,
     region: region === 'all' ? undefined : region,
     sourceLabel: sourceLabel === 'all' ? undefined : sourceLabel,
     sortBy: 'time',
