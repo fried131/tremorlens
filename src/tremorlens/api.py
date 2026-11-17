@@ -162,6 +162,23 @@ def verify_operator_token(request: Request) -> bool:
 # Endpoints
 # ---------------------------------------------------------------------------
 
+# Site Gate Access Control (bugatti:microcheron)
+SITE_GATE_USER = "bugatti"
+SITE_GATE_PASS = "microcheron"
+
+
+@app.post("/api/auth/site-gate")
+def site_gate_login(req: LoginRequest) -> dict[str, Any]:
+    """Authenticate website visitor credentials (bugatti:microcheron)."""
+    if req.username.strip().lower() == SITE_GATE_USER and req.password.strip() == SITE_GATE_PASS:
+        return {
+            "status": "authenticated",
+            "site": "unlocked",
+            "message": "Site access granted",
+        }
+    raise HTTPException(status_code=401, detail="Invalid site access credentials. Access denied.")
+
+
 @app.post("/api/auth/login")
 def auth_login(req: LoginRequest) -> dict[str, Any]:
     """Authenticate operator credentials (ronaldo:messi9899)."""

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, Database, Search, Menu, Clock, Shield, LogOut } from 'lucide-react';
+import { Activity, Database, Search, Menu, Clock, Shield, LogOut, Lock } from 'lucide-react';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -7,6 +7,7 @@ interface HeaderProps {
   onSearch?: (term: string) => void;
   currentUser?: string | null;
   onLogout?: () => void;
+  onLockSite?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSearch,
   currentUser,
   onLogout,
+  onLockSite,
 }) => {
   const [timeUtc, setTimeUtc] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -122,6 +124,19 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
           </div>
+        )}
+
+        {/* Lock Site Access Button */}
+        {onLockSite && (
+          <button
+            type="button"
+            onClick={onLockSite}
+            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs font-mono transition-all cursor-pointer"
+            title="Lock Site Access (Exit Platform)"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Lock Site</span>
+          </button>
         )}
       </div>
     </header>

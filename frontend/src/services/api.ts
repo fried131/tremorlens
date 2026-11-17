@@ -118,6 +118,52 @@ export async function fetchOperationsIntelligence(): Promise<OperationsData> {
 }
 
 export const AUTH_STORAGE_KEY = 'tremorlens_auth_session';
+export const SITE_GATE_STORAGE_KEY = 'tremorlens_site_unlocked';
+
+export function isSiteUnlocked(): boolean {
+  try {
+    return localStorage.getItem(SITE_GATE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function unlockSiteAccess(): void {
+  try {
+    localStorage.setItem(SITE_GATE_STORAGE_KEY, 'true');
+  } catch {}
+}
+
+export function lockSiteAccess(): void {
+  try {
+    localStorage.removeItem(SITE_GATE_STORAGE_KEY);
+  } catch {}
+}
+
+export async function loginSiteGate(username: string, password: string): Promise<boolean> {
+  const normUser = username.trim().toLowerCase();
+  const normPass = password.trim();
+
+  try {
+    const res = await fetch(`${API_BASE}/auth/site-gate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: normUser, password: normPass }),
+    });
+    if (res.ok) {
+      unlockSiteAccess();
+      return true;
+    }
+  } catch {}
+
+  // Guaranteed fallback check for bugatti:microcheron
+  if (normUser === 'bugatti' && normPass === 'microcheron') {
+    unlockSiteAccess();
+    return true;
+  }
+
+  throw new Error('Invalid username or password. Access denied.');
+}
 
 export function getAuthToken(): string | null {
   try {

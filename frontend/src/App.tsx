@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { NavigationTab } from './types';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
-import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession } from './services/api';
+import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession, isSiteUnlocked, lockSiteAccess } from './services/api';
 
 // Views
+import { SiteGateView } from './views/SiteGateView';
 import { OverviewView } from './views/OverviewView';
 import { GlobalMapView } from './views/GlobalMapView';
 import { PakistanView } from './views/PakistanView';
@@ -25,6 +26,12 @@ export const App: React.FC = () => {
     count: 104,
   });
   const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
+  const [isSiteAuthenticated, setIsSiteAuthenticated] = useState<boolean>(() => isSiteUnlocked());
+
+  const handleLockSite = () => {
+    lockSiteAccess();
+    setIsSiteAuthenticated(false);
+  };
 
   useEffect(() => {
     const handleAuth = () => {
@@ -84,6 +91,10 @@ export const App: React.FC = () => {
     }
   };
 
+  if (!isSiteAuthenticated) {
+    return <SiteGateView onUnlock={() => setIsSiteAuthenticated(true)} />;
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-tremor-bg text-tremor-text">
       {/* Sidebar Navigation */}
@@ -104,6 +115,7 @@ export const App: React.FC = () => {
           dbStatus={dbStatus}
           currentUser={currentUser}
           onLogout={handleLogout}
+          onLockSite={handleLockSite}
           onSearch={(term) => {
             if (term.trim() && currentTab !== 'explorer') {
               setCurrentTab('explorer');
