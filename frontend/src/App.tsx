@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NavigationTab } from './types';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
-import { fetchHealth, fetchKPIs } from './services/api';
+import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession } from './services/api';
 
 // Views
 import { OverviewView } from './views/OverviewView';
@@ -24,6 +24,21 @@ export const App: React.FC = () => {
     connected: true,
     count: 104,
   });
+  const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
+
+  useEffect(() => {
+    const handleAuth = () => {
+      setCurrentUser(getAuthUser()?.username ?? null);
+    };
+    window.addEventListener('tremorlens_auth_changed', handleAuth);
+    return () => window.removeEventListener('tremorlens_auth_changed', handleAuth);
+  }, []);
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setCurrentUser(null);
+    window.dispatchEvent(new Event('tremorlens_auth_changed'));
+  };
 
   useEffect(() => {
     async function checkStatus() {
@@ -87,6 +102,8 @@ export const App: React.FC = () => {
         <Header
           onToggleSidebar={() => setIsMobileOpen(!isMobileOpen)}
           dbStatus={dbStatus}
+          currentUser={currentUser}
+          onLogout={handleLogout}
           onSearch={(term) => {
             if (term.trim() && currentTab !== 'explorer') {
               setCurrentTab('explorer');

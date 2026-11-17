@@ -15,6 +15,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Lock,
+  Shield,
 } from 'lucide-react';
 import { GlobalKPIs, Earthquake, IngestCaptureStatus } from '../types';
 import {
@@ -23,7 +25,10 @@ import {
   startDataCapture,
   stopDataCapture,
   fetchDataCaptureStatus,
+  getAuthUser,
+  clearAuthSession,
 } from '../services/api';
+import { OperatorAuthModal } from '../components/common/OperatorAuthModal';
 import { KpiCard } from '../components/common/KpiCard';
 import { EarthquakeMap } from '../components/map/EarthquakeMap';
 import { EventDetailDrawer } from '../components/map/EventDetailDrawer';
@@ -44,6 +49,19 @@ export const OverviewView: React.FC = () => {
   const [captureActionLoading, setCaptureActionLoading] = useState<boolean>(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState<boolean>(true);
+
+  // Operator Security Auth State (rolando:messi)
+  const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'start' | 'stop' | null>(null);
+
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      setCurrentUser(getAuthUser()?.username ?? null);
+    };
+    window.addEventListener('tremorlens_auth_changed', handleAuthChanged);
+    return () => window.removeEventListener('tremorlens_auth_changed', handleAuthChanged);
+  }, []);
 
   // Dedicated ref to scroll ONLY the internal terminal box, NEVER the webpage!
   const terminalBoxRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +175,38 @@ export const OverviewView: React.FC = () => {
     }
   };
 
+  // Trigger Start Capture with Operator Gate (Password Protected)
+  const triggerStart = () => {
+    if (!currentUser) {
+      setPendingAction('start');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    handleStartCapture();
+  };
+
+  // Trigger Stop Capture with Operator Gate
+  const triggerStop = () => {
+    if (!currentUser) {
+      setPendingAction('stop');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    handleStopCapture();
+  };
+
+  const handleAuthSuccess = async (user: string) => {
+    setCurrentUser(user);
+    setIsAuthModalOpen(false);
+    if (pendingAction === 'start') {
+      setPendingAction(null);
+      await handleStartCapture();
+    } else if (pendingAction === 'stop') {
+      setPendingAction(null);
+      await handleStopCapture();
+    }
+  };
+
   const setEndDateToToday = () => {
     const today = new Date().toISOString().slice(0, 10);
     setCaptureEndDate(today);
@@ -230,6 +280,29 @@ export const OverviewView: React.FC = () => {
                 >
                   {isCapturing ? 'CAPTURING LIVE' : 'READY / IDLE'}
                 </span>
+                {currentUser ? (
+                  <span className="flex items-center space-x-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/60 text-cyan-300 border border-cyan-800/60">
+                    <Shield className="w-3 h-3 text-cyan-400" />
+                    <span>OPERATOR: {currentUser.toUpperCase()}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearAuthSession();
+                        setCurrentUser(null);
+                        window.dispatchEvent(new Event('tremorlens_auth_changed'));
+                      }}
+                      className="ml-1 text-slate-400 hover:text-rose-300 underline text-[9px] cursor-pointer"
+                      title="Lock controls"
+                    >
+                      (Lock)
+                    </button>
+                  </span>
+                ) : (
+                  <span className="flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    <Lock className="w-3 h-3 text-amber-400" />
+                    <span>PASSWORD PROTECTED</span>
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400">
                 Capture live seismicity from USGS & EMSC APIs for custom windows. Stopping gracefully commits all captured events.
@@ -358,27 +431,40 @@ export const OverviewView: React.FC = () => {
             </select>
           </div>
 
-          {/* ACTION BUTTON: START or STOP */}
+          {/* ACTION BUTTON: START or STOP (OPERATOR GATED) */}
           <div className="md:col-span-4 flex items-center gap-2">
             {!isCapturing ? (
-              <button
-                type="button"
-                disabled={captureActionLoading}
-                onClick={handleStartCapture}
-                className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
-              >
-                {captureActionLoading ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Play className="w-4 h-4 fill-current" />
-                )}
-                <span>{captureActionLoading ? 'STARTING CAPTURE...' : 'START CAPTURE'}</span>
-              </button>
+              !currentUser ? (
+                <button
+                  type="button"
+                  disabled={captureActionLoading}
+                  onClick={triggerStart}
+                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                  title="Operator password required (rolando:messi)"
+                >
+                  <Lock className="w-4 h-4 text-slate-950 stroke-[2.5]" />
+                  <span>START CAPTURE (PASSWORD REQUIRED)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={captureActionLoading}
+                  onClick={triggerStart}
+                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {captureActionLoading ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current" />
+                  )}
+                  <span>{captureActionLoading ? 'STARTING CAPTURE...' : 'START CAPTURE'}</span>
+                </button>
+              )
             ) : (
               <button
                 type="button"
                 disabled={captureActionLoading}
-                onClick={handleStopCapture}
+                onClick={triggerStop}
                 className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-rose-600 to-red-500 text-white font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-rose-600/30 flex items-center justify-center space-x-2 animate-pulse cursor-pointer disabled:opacity-50"
               >
                 {captureActionLoading ? (
@@ -745,6 +831,17 @@ export const OverviewView: React.FC = () => {
       <EventDetailDrawer
         event={selectedEvent}
         onClose={() => setSelectedEvent(null)}
+      />
+
+      {/* Operator Security Authentication Gate (rolando:messi) */}
+      <OperatorAuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          setPendingAction(null);
+        }}
+        onSuccess={handleAuthSuccess}
+        actionTitle={pendingAction === 'stop' ? 'Halt Data Capture' : 'Start Autonomous Data Ingestion'}
       />
     </div>
   );

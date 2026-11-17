@@ -1,16 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, Database, Search, Menu, Clock, Wifi } from 'lucide-react';
+import { Activity, Database, Search, Menu, Clock, Shield, LogOut } from 'lucide-react';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
   dbStatus?: { connected: boolean; count: number };
   onSearch?: (term: string) => void;
+  currentUser?: string | null;
+  onLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onToggleSidebar,
   dbStatus = { connected: true, count: 104 },
   onSearch,
+  currentUser,
+  onLogout,
 }) => {
   const [timeUtc, setTimeUtc] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -99,6 +103,26 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden sm:inline">NEON POSTGRESQL</span>
           </div>
         </div>
+
+        {/* Operator Session Badge & Logout */}
+        {currentUser && (
+          <div className="flex items-center space-x-2 pl-2 border-l border-white/10">
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-cyan-950/40 border border-cyan-800/40 text-cyan-300 text-xs font-mono">
+              <Shield className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="font-semibold">{currentUser}</span>
+            </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="p-1.5 rounded-md hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-transparent hover:border-rose-500/30 transition-all cursor-pointer"
+                title="Lock Session / Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

@@ -117,6 +117,86 @@ export async function fetchOperationsIntelligence(): Promise<OperationsData> {
   return res.json();
 }
 
+export const AUTH_STORAGE_KEY = 'tremorlens_auth_session';
+
+export function getAuthToken(): string | null {
+  try {
+    const session = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!session) return null;
+    const parsed = JSON.parse(session);
+    return parsed.token || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getAuthUser(): { username: string; token: string } | null {
+  try {
+    const session = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!session) return null;
+    return JSON.parse(session);
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthSession(data: { username: string; token: string }) {
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data));
+}
+
+export function clearAuthSession() {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { 'Authorization': `Bearer ${token}`, 'x-tremorlens-auth': token } : {};
+}
+
+export async function loginUser(username: string, password: string): Promise<{ username: string; token: string }> {
+  // If backend is unreachable or local, support local credentials verification as primary fallback
+  const normalizedUser = username.trim().toLowerCase();
+  const normalizedPwd = password.trim();
+
+  try {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: normalizedUser, password: normalizedPwd }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      saveAuthSession({ username: data.username, token: data.token });
+      return data;
+    }
+
+    if (res.status === 401) {
+      const err = await res.json().catch(() => ({ detail: 'Invalid credentials. Access denied.' }));
+      throw new Error(err.detail || 'Invalid username or password.');
+    }
+  } catch (err: any) {
+    if (err.message && err.message.includes('Invalid')) {
+      throw err;
+    }
+  }
+
+  // Guaranteed fallback authentication check for rolando:messi
+  if (normalizedUser === 'rolando' && normalizedPwd === 'messi') {
+    const fallbackToken = 'tlen_auth_rolando_messi_2026';
+    saveAuthSession({ username: 'rolando', token: fallbackToken });
+    return { username: 'rolando', token: fallbackToken };
+  }
+
+  throw new Error('Invalid operator credentials. Access denied.');
+}
+
+export async function verifyAuth(): Promise<boolean> {
+  const token = getAuthToken();
+  if (!token) return false;
+  return true;
+}
+
 export async function startDataCapture(payload: {
   startDate: string;
   endDate: string;
@@ -124,7 +204,7 @@ export async function startDataCapture(payload: {
 }): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE}/ingest/start`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({
       start_date: payload.startDate,
       end_date: payload.endDate,
@@ -141,7 +221,7 @@ export async function startDataCapture(payload: {
 export async function stopDataCapture(): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE}/ingest/stop`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
   });
   if (!res.ok) throw new Error('Failed to stop capture');
   return res.json();

@@ -12,6 +12,7 @@ FastAPI application exposing endpoints for the TremorLens frontend:
 
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import math
@@ -121,8 +122,65 @@ def get_db_session() -> Session:
 
 
 # ---------------------------------------------------------------------------
+# Operator Authentication & Access Control (rolando:messi)
+# ---------------------------------------------------------------------------
+
+OPERATOR_USER = "rolando"
+OPERATOR_PASS = "messi"
+OPERATOR_TOKEN = "tlen_auth_rolando_messi_2026"
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+def verify_operator_token(request: Request) -> bool:
+    """Validate Bearer token, custom header, or Basic Auth for rolando:messi."""
+    token_hdr = request.headers.get("x-tremorlens-auth")
+    if token_hdr and token_hdr.strip() == OPERATOR_TOKEN:
+        return True
+
+    auth_hdr = request.headers.get("authorization", "")
+    if auth_hdr.startswith("Bearer "):
+        token = auth_hdr.replace("Bearer ", "").strip()
+        if token == OPERATOR_TOKEN:
+            return True
+    elif auth_hdr.startswith("Basic "):
+        try:
+            raw = base64.b64decode(auth_hdr.replace("Basic ", "").strip()).decode("utf-8")
+            u, p = raw.split(":", 1)
+            if u.strip().lower() == OPERATOR_USER and p.strip() == OPERATOR_PASS:
+                return True
+        except Exception:
+            pass
+
+    return False
+
+
+# ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest) -> dict[str, Any]:
+    """Authenticate operator credentials (rolando:messi)."""
+    if req.username.strip().lower() == OPERATOR_USER and req.password.strip() == OPERATOR_PASS:
+        return {
+            "status": "authenticated",
+            "token": OPERATOR_TOKEN,
+            "username": OPERATOR_USER,
+            "message": "Operator authenticated successfully",
+        }
+    raise HTTPException(status_code=401, detail="Invalid operator credentials. Access denied.")
+
+
+@app.get("/api/auth/verify")
+def auth_verify(request: Request) -> dict[str, Any]:
+    """Verify operator session token."""
+    if verify_operator_token(request):
+        return {"authenticated": True, "username": OPERATOR_USER}
+    raise HTTPException(status_code=401, detail="Unauthorized operator session.")
 
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
@@ -1137,8 +1195,13 @@ def _live_ingest_worker(req: IngestRequest):
 
 
 @app.post("/api/ingest/start")
-def start_data_capture(req: IngestRequest) -> dict[str, Any]:
+def start_data_capture(req: IngestRequest, request: Request) -> dict[str, Any]:
     """Start live background data capture for specified date range."""
+    if not verify_operator_token(request):
+        raise HTTPException(
+            status_code=401,
+            detail="Operator authentication required (username: rolando) to execute live data capture.",
+        )
     state = global_ingest_state
     with state.lock:
         if state.is_running:
@@ -1171,8 +1234,13 @@ def start_data_capture(req: IngestRequest) -> dict[str, Any]:
 
 
 @app.post("/api/ingest/stop")
-def stop_data_capture() -> dict[str, Any]:
+def stop_data_capture(request: Request) -> dict[str, Any]:
     """Stop active background data capture gracefully, keeping all captured data intact."""
+    if not verify_operator_token(request):
+        raise HTTPException(
+            status_code=401,
+            detail="Operator authentication required (username: rolando) to halt live data capture.",
+        )
     state = global_ingest_state
     with state.lock:
         state.cancel_requested = True
