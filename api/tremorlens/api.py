@@ -162,14 +162,14 @@ def verify_operator_token(request: Request) -> bool:
 # Endpoints
 # ---------------------------------------------------------------------------
 
-# Site Gate Access Control (bugatti:microcheron)
+# Site Gate Access Control (bugatti:microchironn0)
 SITE_GATE_USER = "bugatti"
-SITE_GATE_PASS = "microcheron"
+SITE_GATE_PASS = "microchironn0"
 
 
 @app.post("/api/auth/site-gate")
 def site_gate_login(req: LoginRequest) -> dict[str, Any]:
-    """Authenticate website visitor credentials (bugatti:microcheron)."""
+    """Authenticate website visitor credentials (bugatti:microchironn0)."""
     if req.username.strip().lower() == SITE_GATE_USER and req.password.strip() == SITE_GATE_PASS:
         return {
             "status": "authenticated",

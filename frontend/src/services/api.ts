@@ -156,8 +156,8 @@ export async function loginSiteGate(username: string, password: string): Promise
     }
   } catch {}
 
-  // Guaranteed fallback check for bugatti:microcheron
-  if (normUser === 'bugatti' && normPass === 'microcheron') {
+  // Guaranteed fallback check for bugatti:microchironn0
+  if (normUser === 'bugatti' && normPass === 'microchironn0') {
     unlockSiteAccess();
     return true;
   }
