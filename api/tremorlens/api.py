@@ -1161,6 +1161,133 @@ def _live_ingest_worker(req: IngestRequest):
             state.cancel_requested = False
 
 
+class WindowCaptureRequest(BaseModel):
+    start_date: str
+    end_date: str
+    min_magnitude: float = 4.5
+    window_index: int = 0
+    total_windows: int = 1
+
+
+@app.post("/api/ingest/window")
+def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[str, Any]:
+    """Execute live extraction, validation, reconciliation, and Neon PostgreSQL commit for a single time window."""
+    if not verify_operator_token(request):
+        raise HTTPException(
+            status_code=401,
+            detail="Operator authentication required to execute window data capture.",
+        )
+
+    logs = []
+    def add_log(level: str, phase: str, message: str):
+        logs.append({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": level,
+            "phase": phase,
+            "message": message,
+        })
+
+    add_log("INFO", "WINDOW START", f"Executing window {req.window_index + 1}/{req.total_windows}: {req.start_date[:10]} -> {req.end_date[:10]} (M >= {req.min_magnitude})")
+
+    req_session = _make_session(max_retries=2, backoff_factor=1.0)
+    session = get_db_session()
+
+    # USGS
+    usgs_params = {
+        "format": "geojson",
+        "starttime": req.start_date,
+        "endtime": req.end_date,
+        "minmagnitude": req.min_magnitude,
+        "orderby": "time-asc",
+    }
+    try:
+        usgs_features = _fetch_window_with_retry(
+            req_session, USGS_DEFAULT_URL, usgs_params, 12, 1, 1.0
+        )
+        add_log("INFO", "USGS SUCCESS", f"Fetched {len(usgs_features)} raw USGS events")
+    except Exception as e:
+        add_log("ERROR", "USGS FAIL", f"Error querying USGS window: {e}")
+        usgs_features = []
+
+    # EMSC
+    emsc_params = {
+        "format": "json",
+        "starttime": req.start_date,
+        "endtime": req.end_date,
+        "minmag": req.min_magnitude,
+        "orderby": "time-asc",
+    }
+    try:
+        emsc_features = _fetch_window_with_retry(
+            req_session, EMSC_DEFAULT_URL, emsc_params, 12, 1, 1.0
+        )
+        add_log("INFO", "EMSC SUCCESS", f"Fetched {len(emsc_features)} raw EMSC events")
+    except Exception as e:
+        add_log("ERROR", "EMSC FAIL", f"Error querying EMSC window: {e}")
+        emsc_features = []
+
+    # Validate
+    usgs_valid, usgs_rej = validate_usgs_events(usgs_features)
+    emsc_valid, emsc_rej = validate_emsc_events(emsc_features)
+    rejected_count = len(usgs_rej) + len(emsc_rej)
+    add_log("INFO", "VALIDATION", f"Pydantic verified: {len(usgs_valid)} USGS, {len(emsc_valid)} EMSC (Rejections: {rejected_count})")
+
+    # Transform
+    usgs_df = flag_default_depth(add_region_column(usgs_to_dataframe(usgs_valid)))
+    emsc_df = flag_default_depth(add_region_column(emsc_to_dataframe(emsc_valid)))
+
+    # Upsert raw
+    upsert_usgs_events(session, usgs_valid)
+    upsert_emsc_events(session, emsc_valid)
+    if usgs_rej or emsc_rej:
+        insert_rejected(session, usgs_rej + emsc_rej)
+    session.commit()
+
+    # Reconcile
+    reconciled_df = reconcile(
+        usgs_df,
+        emsc_df,
+        time_tol_s=settings.MATCH_TIME_TOLERANCE_S,
+        dist_tol_km=settings.MATCH_DIST_TOLERANCE_KM,
+        mag_tol=settings.MATCH_MAG_TOLERANCE,
+    )
+    reconciled_df = flag_default_depth(add_region_column(reconciled_df))
+
+    both_count = int((reconciled_df["source_label"] == "both").sum()) if not reconciled_df.empty else 0
+    inserted_count = _upsert_reconciled_incremental(session, reconciled_df)
+    session.commit()
+
+    add_log("SUCCESS", "PERSISTED", f"Batch saved: +{inserted_count} reconciled clean events safely committed to Neon PostgreSQL.")
+
+    # Update in-memory state
+    state = global_ingest_state
+    with state.lock:
+        state.records_fetched_usgs += len(usgs_features)
+        state.records_fetched_emsc += len(emsc_features)
+        state.records_loaded_clean += inserted_count
+        state.records_matched += both_count
+        state.records_rejected += rejected_count
+        state.current_window = f"{req.start_date[:10]} to {req.end_date[:10]}"
+        state.current_phase = f"Window {req.window_index + 1}/{req.total_windows} Committed"
+        state.progress_pct = ((req.window_index + 1) / req.total_windows) * 100.0
+        for l in logs:
+            state.logs.append(l)
+
+    return {
+        "status": "success",
+        "window": f"{req.start_date[:10]} to {req.end_date[:10]}",
+        "window_index": req.window_index,
+        "total_windows": req.total_windows,
+        "progress_pct": ((req.window_index + 1) / req.total_windows) * 100.0,
+        "records_fetched_usgs": len(usgs_features),
+        "records_fetched_emsc": len(emsc_features),
+        "records_loaded_clean": inserted_count,
+        "records_matched": both_count,
+        "records_rejected": rejected_count,
+        "logs": logs,
+    }
+
+
 @app.post("/api/ingest/start")
 def start_data_capture(req: IngestRequest, request: Request) -> dict[str, Any]:
     """Start live background data capture for specified date range."""
@@ -1169,6 +1296,7 @@ def start_data_capture(req: IngestRequest, request: Request) -> dict[str, Any]:
             status_code=401,
             detail="Operator authentication required (username: ronaldo) to execute live data capture.",
         )
+    windows = _generate_date_windows(req.start_date, req.end_date)
     state = global_ingest_state
     with state.lock:
         if state.is_running:
@@ -1189,14 +1317,19 @@ def start_data_capture(req: IngestRequest, request: Request) -> dict[str, Any]:
         state.records_rejected = 0
         state.logs = []
 
-    state.log("INFO", "START", f"User started ingestion: {req.start_date} -> {req.end_date} (M >= {req.min_magnitude})")
+    state.log("INFO", "START", f"User started ingestion: {req.start_date} -> {req.end_date} (M >= {req.min_magnitude}) - {len(windows)} windows queued")
 
-    worker_thread = threading.Thread(target=_live_ingest_worker, args=(req,), daemon=True)
-    worker_thread.start()
+    try:
+        worker_thread = threading.Thread(target=_live_ingest_worker, args=(req,), daemon=True)
+        worker_thread.start()
+    except Exception:
+        pass
 
     return {
         "status": "started",
-        "message": f"Data capture started for {req.start_date} to {req.end_date} (M >= {req.min_magnitude})",
+        "message": f"Data capture initialized for {req.start_date} to {req.end_date} (M >= {req.min_magnitude})",
+        "windows": windows,
+        "total_windows": len(windows),
     }
 
 

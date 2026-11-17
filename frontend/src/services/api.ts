@@ -399,7 +399,7 @@ export async function startDataCapture(payload: {
   startDate: string;
   endDate: string;
   minMagnitude?: number;
-}): Promise<{ status: string; message: string }> {
+}): Promise<{ status: string; message: string; windows?: [string, string][]; total_windows?: number }> {
   const res = await fetch(`${API_BASE}/ingest/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -412,6 +412,43 @@ export async function startDataCapture(payload: {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to start capture' }));
     throw new Error(err.detail || 'Failed to start capture');
+  }
+  return res.json();
+}
+
+export async function executeCaptureWindow(params: {
+  startDate: string;
+  endDate: string;
+  minMagnitude: number;
+  windowIndex: number;
+  totalWindows: number;
+}): Promise<{
+  status: string;
+  window: string;
+  window_index: number;
+  total_windows: number;
+  progress_pct: number;
+  records_fetched_usgs: number;
+  records_fetched_emsc: number;
+  records_loaded_clean: number;
+  records_matched: number;
+  records_rejected: number;
+  logs: Array<{ timestamp: string; level: string; tag: string; message: string }>;
+}> {
+  const res = await fetch(`${API_BASE}/ingest/window`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({
+      start_date: params.startDate,
+      end_date: params.endDate,
+      min_magnitude: params.minMagnitude,
+      window_index: params.windowIndex,
+      total_windows: params.totalWindows,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to process window' }));
+    throw new Error(err.detail || 'Failed to process window');
   }
   return res.json();
 }

@@ -26,6 +26,7 @@ import {
   fetchKPIs,
   fetchEvents,
   startDataCapture,
+  executeCaptureWindow,
   stopDataCapture,
   resetDataset,
   fetchDataCaptureStatus,
@@ -77,6 +78,7 @@ export const OverviewView: React.FC = () => {
   }, []);
 
   const terminalBoxRef = useRef<HTMLDivElement | null>(null);
+  const cancelCaptureRef = useRef<boolean>(false);
 
   // Load KPI & Event Data
   const loadOverviewData = async () => {
@@ -104,16 +106,20 @@ export const OverviewView: React.FC = () => {
     let isMounted = true;
 
     const checkStatus = async () => {
+      // Do not overwrite active capture stream while client loop is executing windows
+      if (isCapturing) return;
       try {
         const status = await fetchDataCaptureStatus();
         if (!isMounted) return;
 
         setCaptureStatus(status);
-        setIsCapturing(status.is_running);
+        if (status.is_running) {
+          setIsCapturing(true);
+        }
 
         if (status.is_running) {
           if (!interval) {
-            interval = setInterval(checkStatus, 2000);
+            interval = setInterval(checkStatus, 3000);
           }
         } else if (interval) {
           clearInterval(interval);
@@ -168,6 +174,7 @@ export const OverviewView: React.FC = () => {
   };
 
   const handleConfirmReset = async () => {
+    cancelCaptureRef.current = true;
     setIsResetting(true);
     setCaptureError(null);
     setResetNotification(null);
@@ -176,9 +183,30 @@ export const OverviewView: React.FC = () => {
       setIsConfirmResetOpen(false);
       setResetNotification(res.message || 'Dataset ingestion telemetry and capture session reset to baseline.');
       setIsCapturing(false);
+      setCaptureStatus({
+        is_running: false,
+        cancel_requested: false,
+        start_date: captureStartDate,
+        end_date: captureEndDate,
+        min_magnitude: captureMinMag,
+        current_phase: 'IDLE (Reset)',
+        current_window: '',
+        progress_pct: 0.0,
+        records_fetched_usgs: 0,
+        records_fetched_emsc: 0,
+        records_matched: 0,
+        records_loaded_clean: 0,
+        records_rejected: 0,
+        logs: [
+          {
+            timestamp: new Date().toISOString(),
+            level: 'WARN',
+            phase: 'OPERATOR RESET',
+            message: 'Dataset ingestion telemetry and capture session reset to baseline by operator.',
+          },
+        ],
+      });
       await loadOverviewData();
-      const status = await fetchDataCaptureStatus();
-      setCaptureStatus(status);
     } catch (err: any) {
       setCaptureError(err?.message || 'Failed to execute dataset reset.');
       setIsConfirmResetOpen(false);
@@ -191,6 +219,7 @@ export const OverviewView: React.FC = () => {
     setCaptureError(null);
     setResetNotification(null);
     setCaptureActionLoading(true);
+    cancelCaptureRef.current = false;
     try {
       const res = await startDataCapture({
         startDate: captureStartDate,
@@ -200,29 +229,170 @@ export const OverviewView: React.FC = () => {
 
       if (res.status === 'error') {
         setCaptureError(res.message);
-      } else {
-        setIsCapturing(true);
+        setCaptureActionLoading(false);
+        return;
       }
+
+      setIsCapturing(true);
+      setCaptureActionLoading(false);
+
+      const windows: [string, string][] =
+        res.windows && res.windows.length > 0
+          ? res.windows
+          : [[`${captureStartDate}T00:00:00`, `${captureEndDate}T23:59:59`]];
+
+      let cumulativeUsgs = 0;
+      let cumulativeEmsc = 0;
+      let cumulativeMatched = 0;
+      let cumulativeSaved = 0;
+      let cumulativeRejected = 0;
+      let allLogs: any[] = [
+        {
+          timestamp: new Date().toISOString(),
+          level: 'INFO',
+          phase: 'START',
+          message: `Autonomous ETL pipeline engaged: ${windows.length} monthly windows queued (${captureStartDate} to ${captureEndDate}, M >= ${captureMinMag})`,
+        },
+      ];
+
+      setCaptureStatus({
+        is_running: true,
+        cancel_requested: false,
+        start_date: captureStartDate,
+        end_date: captureEndDate,
+        min_magnitude: captureMinMag,
+        current_phase: `Extracting USGS & EMSC [1/${windows.length}]`,
+        current_window: `${windows[0][0].slice(0, 10)} to ${windows[0][1].slice(0, 10)}`,
+        progress_pct: 0.0,
+        records_fetched_usgs: 0,
+        records_fetched_emsc: 0,
+        records_matched: 0,
+        records_loaded_clean: 0,
+        records_rejected: 0,
+        logs: allLogs,
+      });
+
+      for (let i = 0; i < windows.length; i++) {
+        if (cancelCaptureRef.current) {
+          allLogs = [
+            ...allLogs,
+            {
+              timestamp: new Date().toISOString(),
+              level: 'WARN',
+              phase: 'OPERATOR ABORT',
+              message: `Halt received. All ${cumulativeSaved} captured events safely preserved in Neon PostgreSQL.`,
+            },
+          ];
+          setCaptureStatus((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  is_running: false,
+                  cancel_requested: true,
+                  current_phase: 'STOPPED (Data Saved)',
+                  logs: allLogs,
+                }
+              : null
+          );
+          break;
+        }
+
+        const [wStart, wEnd] = windows[i];
+        const progressPct = ((i + 1) / windows.length) * 100.0;
+
+        setCaptureStatus((prev) => ({
+          is_running: true,
+          cancel_requested: false,
+          start_date: captureStartDate,
+          end_date: captureEndDate,
+          min_magnitude: captureMinMag,
+          current_phase: `Extracting Window [${i + 1}/${windows.length}]`,
+          current_window: `${wStart.slice(0, 10)} to ${wEnd.slice(0, 10)}`,
+          progress_pct: (i / windows.length) * 100.0,
+          records_fetched_usgs: cumulativeUsgs,
+          records_fetched_emsc: cumulativeEmsc,
+          records_matched: cumulativeMatched,
+          records_loaded_clean: cumulativeSaved,
+          records_rejected: cumulativeRejected,
+          logs: allLogs,
+        }));
+
+        try {
+          const winResult = await executeCaptureWindow({
+            startDate: wStart,
+            endDate: wEnd,
+            minMagnitude: captureMinMag,
+            windowIndex: i,
+            totalWindows: windows.length,
+          });
+
+          cumulativeUsgs += winResult.records_fetched_usgs || 0;
+          cumulativeEmsc += winResult.records_fetched_emsc || 0;
+          cumulativeMatched += winResult.records_matched || 0;
+          cumulativeSaved += winResult.records_loaded_clean || 0;
+          cumulativeRejected += winResult.records_rejected || 0;
+
+          if (winResult.logs && Array.isArray(winResult.logs)) {
+            allLogs = [...allLogs, ...winResult.logs];
+          }
+
+          setCaptureStatus({
+            is_running: !cancelCaptureRef.current,
+            cancel_requested: cancelCaptureRef.current,
+            start_date: captureStartDate,
+            end_date: captureEndDate,
+            min_magnitude: captureMinMag,
+            current_phase: `Saved to Neon [${i + 1}/${windows.length}]`,
+            current_window: `${wStart.slice(0, 10)} to ${wEnd.slice(0, 10)}`,
+            progress_pct: progressPct,
+            records_fetched_usgs: cumulativeUsgs,
+            records_fetched_emsc: cumulativeEmsc,
+            records_matched: cumulativeMatched,
+            records_loaded_clean: cumulativeSaved,
+            records_rejected: cumulativeRejected,
+            logs: allLogs,
+          });
+        } catch (winErr: any) {
+          allLogs = [
+            ...allLogs,
+            {
+              timestamp: new Date().toISOString(),
+              level: 'ERROR',
+              phase: 'WINDOW FAIL',
+              message: `Window ${wStart.slice(0, 10)} error: ${winErr.message}`,
+            },
+          ];
+          setCaptureStatus((prev) => (prev ? { ...prev, logs: allLogs } : null));
+        }
+      }
+
+      setIsCapturing(false);
+      setCaptureStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              is_running: false,
+              current_phase: cancelCaptureRef.current ? 'STOPPED (Data Saved)' : 'COMPLETE',
+              progress_pct: cancelCaptureRef.current ? prev.progress_pct : 100.0,
+              logs: allLogs,
+            }
+          : null
+      );
     } catch (err: any) {
       setCaptureError(err?.message || 'Failed to start ingestion process');
+      setIsCapturing(false);
     } finally {
       setCaptureActionLoading(false);
     }
   };
 
   const handleStopCapture = async () => {
-    setCaptureError(null);
-    setResetNotification(null);
+    cancelCaptureRef.current = true;
+    setIsCapturing(false);
     setCaptureActionLoading(true);
     try {
-      const res = await stopDataCapture();
-      if (res.status === 'error') {
-        setCaptureError(res.message);
-      } else {
-        setIsCapturing(false);
-      }
-    } catch (err: any) {
-      setCaptureError(err?.message || 'Failed to stop capture');
+      await stopDataCapture();
+    } catch (_) {
     } finally {
       setCaptureActionLoading(false);
     }
