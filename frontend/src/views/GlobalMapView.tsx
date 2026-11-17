@@ -34,8 +34,8 @@ export const GlobalMapView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState<HistoricalLoadProgress | null>(null);
 
-  // View Mode: 2D Map, 3D Globe, or Split
-  const [viewMode, setViewMode] = useState<ViewMode>('globe');
+  // View Mode: 2D Map, 3D Globe, or Split (2D Map by default)
+  const [viewMode, setViewMode] = useState<ViewMode>('map');
 
   // Filters
   const [minMag, setMinMag] = useState<number>(4.5);

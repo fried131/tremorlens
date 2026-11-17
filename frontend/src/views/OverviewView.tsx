@@ -43,8 +43,8 @@ export const OverviewView: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<Earthquake | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Overview map visualization mode: 'globe' or 'map'
-  const [mapMode, setMapMode] = useState<'globe' | 'map'>('globe');
+  // Overview map visualization mode: 'map' or 'globe' (2D Map by default)
+  const [mapMode, setMapMode] = useState<'map' | 'globe'>('map');
 
   // Live Data Ingestion State
   const [captureStartDate, setCaptureStartDate] = useState('2024-01-01');
