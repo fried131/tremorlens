@@ -112,7 +112,6 @@ export const App: React.FC = () => {
         {/* Persistent Top Header */}
         <Header
           onToggleSidebar={() => setIsMobileOpen(!isMobileOpen)}
-          dbStatus={dbStatus}
           currentUser={currentUser}
           onLogout={handleLogout}
           onLockSite={handleLockSite}

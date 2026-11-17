@@ -74,22 +74,22 @@ export const ExplorerView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6 font-sans">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-tremor-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#232F26]">
         <div>
-          <h1 className="text-2xl font-extrabold text-white font-sans flex items-center space-x-2.5">
-            <Database className="w-6 h-6 text-cyan-400" />
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-sans flex items-center space-x-3">
+            <Database className="w-7 h-7 text-[#D7FF52]" />
             <span>Earthquake Catalog Explorer</span>
           </h1>
-          <p className="text-xs text-slate-400 font-mono mt-0.5">
+          <p className="text-xs sm:text-sm text-[#A1AAA1] font-mono mt-1">
             Server-side indexed queries on Neon PostgreSQL &middot; Full parameter inspection &middot; CSV Export
           </p>
         </div>
 
         <button
           onClick={handleExportCSV}
-          className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-mono text-xs font-bold transition-colors w-fit"
+          className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-[#D7FF52]/10 hover:bg-[#D7FF52]/20 text-[#D7FF52] border border-[#D7FF52]/30 font-mono text-xs font-bold transition-all w-fit shadow-sm"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Export CSV</span>
@@ -97,17 +97,17 @@ export const ExplorerView: React.FC = () => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="glass-panel p-4 rounded-xl space-y-3 border border-tremor-border">
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs font-mono">
+      <div className="glass-panel p-5 rounded-2xl space-y-4 border border-[#232F26] bg-[#101412]/90 shadow-xl">
+        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs font-mono">
           {/* Keyword Search */}
           <div className="relative lg:col-span-2">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#A1AAA1] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search region, fault, event ID..."
-              className="w-full bg-tremor-surface border border-tremor-border rounded-lg pl-9 pr-3 py-1.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono text-xs"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl pl-10 pr-3.5 py-2 text-white placeholder-[#68756B] focus:outline-none focus:border-[#D7FF52] font-mono text-xs"
             />
           </div>
 
@@ -119,7 +119,7 @@ export const ExplorerView: React.FC = () => {
               value={minMag}
               onChange={(e) => setMinMag(e.target.value)}
               placeholder="Min Mag (e.g. 5.0)"
-              className="w-full bg-tremor-surface border border-tremor-border rounded-lg px-3 py-1.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono text-xs"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3.5 py-2 text-white placeholder-[#68756B] focus:outline-none focus:border-[#D7FF52] font-mono text-xs"
             />
           </div>
 
@@ -131,7 +131,7 @@ export const ExplorerView: React.FC = () => {
                 setRegion(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-tremor-surface border border-tremor-border rounded-lg px-3 py-1.5 text-slate-300 focus:outline-none focus:border-cyan-500 font-mono text-xs"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3.5 py-2 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] font-mono text-xs"
             >
               <option value="">All Regions</option>
               <option value="Central Asia & Hindu Kush">Central Asia & Hindu Kush</option>
@@ -150,7 +150,7 @@ export const ExplorerView: React.FC = () => {
                 setSourceLabel(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-tremor-surface border border-tremor-border rounded-lg px-3 py-1.5 text-slate-300 focus:outline-none focus:border-cyan-500 font-mono text-xs"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3.5 py-2 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] font-mono text-xs"
             >
               <option value="">All Provenance</option>
               <option value="both">Reconciled (Both)</option>
@@ -160,8 +160,8 @@ export const ExplorerView: React.FC = () => {
           </div>
         </form>
 
-        <div className="flex items-center justify-between text-xs font-mono text-slate-400 pt-1">
-          <span>Found <strong className="text-cyan-400">{total.toLocaleString()}</strong> events matching filters</span>
+        <div className="flex items-center justify-between text-xs font-mono text-[#A1AAA1] pt-1 border-t border-[#232F26]">
+          <span>Found <strong className="text-[#D7FF52]">{total.toLocaleString()}</strong> events matching filters</span>
           <button
             onClick={() => {
               setSearch('');
@@ -172,7 +172,7 @@ export const ExplorerView: React.FC = () => {
               setPage(1);
               loadEvents();
             }}
-            className="text-slate-400 hover:text-white underline text-[11px]"
+            className="text-[#A1AAA1] hover:text-[#D7FF52] underline text-[11px] transition-colors"
           >
             Reset Filters
           </button>
@@ -180,17 +180,17 @@ export const ExplorerView: React.FC = () => {
       </div>
 
       {/* Main Data Table */}
-      <div className="glass-panel rounded-xl border border-tremor-border overflow-hidden">
+      <div className="glass-panel rounded-2xl border border-[#232F26] bg-[#101412]/90 overflow-hidden shadow-2xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
             <thead>
-              <tr className="border-b border-tremor-border bg-tremor-surface/50 text-slate-400 text-[11px]">
+              <tr className="border-b border-[#232F26] bg-[#151A17] text-[#A1AAA1] text-[10px] uppercase tracking-wider">
                 <th
                   onClick={() => {
                     setSortBy('magnitude');
                     setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
                   }}
-                  className="py-3 px-4 cursor-pointer hover:text-cyan-400 select-none"
+                  className="py-3.5 px-4 cursor-pointer hover:text-[#D7FF52] select-none"
                 >
                   <div className="flex items-center space-x-1">
                     <span>MAGNITUDE</span>
@@ -202,43 +202,43 @@ export const ExplorerView: React.FC = () => {
                     setSortBy('time');
                     setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
                   }}
-                  className="py-3 px-4 cursor-pointer hover:text-cyan-400 select-none"
+                  className="py-3.5 px-4 cursor-pointer hover:text-[#D7FF52] select-none"
                 >
                   <div className="flex items-center space-x-1">
                     <span>ORIGIN TIME (UTC)</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </div>
                 </th>
-                <th className="py-3 px-4">LOCATION / REGION</th>
+                <th className="py-3.5 px-4">LOCATION / REGION</th>
                 <th
                   onClick={() => {
                     setSortBy('depth');
                     setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
                   }}
-                  className="py-3 px-4 cursor-pointer hover:text-cyan-400 select-none"
+                  className="py-3.5 px-4 cursor-pointer hover:text-[#D7FF52] select-none"
                 >
                   <div className="flex items-center space-x-1">
                     <span>DEPTH</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </div>
                 </th>
-                <th className="py-3 px-4">COORDINATES</th>
-                <th className="py-3 px-4">PROVENANCE</th>
-                <th className="py-3 px-4">IDENTIFIER</th>
+                <th className="py-3.5 px-4">COORDINATES</th>
+                <th className="py-3.5 px-4">PROVENANCE</th>
+                <th className="py-3.5 px-4">IDENTIFIER</th>
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-tremor-border/40">
+            <tbody className="divide-y divide-[#232F26]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 font-mono">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-400" />
+                  <td colSpan={7} className="py-16 text-center text-[#A1AAA1] font-mono">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-3 text-[#D7FF52]" />
                     Querying Neon PostgreSQL database...
                   </td>
                 </tr>
               ) : events.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 font-mono">
+                  <td colSpan={7} className="py-16 text-center text-[#A1AAA1] font-mono">
                     No earthquakes found matching the specified parameters.
                   </td>
                 </tr>
@@ -247,50 +247,50 @@ export const ExplorerView: React.FC = () => {
                   <tr
                     key={ev.id}
                     onClick={() => setSelectedEvent(ev)}
-                    className="hover:bg-tremor-surface/80 cursor-pointer transition-colors group"
+                    className="hover:bg-[#151A17] cursor-pointer transition-colors group"
                   >
                     <td className="py-3 px-4 font-bold">
                       <span
-                        className={`px-2 py-0.5 rounded text-xs border ${
+                        className={`px-2 py-0.5 rounded text-xs border font-mono ${
                           ev.magnitude >= 7.0
                             ? 'text-red-400 bg-red-500/10 border-red-500/30'
                             : ev.magnitude >= 6.0
                             ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
-                            : 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30'
+                            : 'text-[#D7FF52] bg-[#D7FF52]/10 border-[#D7FF52]/30'
                         }`}
                       >
                         M{ev.magnitude.toFixed(1)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-300 text-[11px]">
+                    <td className="py-3 px-4 text-[#A1AAA1] text-[11px]">
                       {ev.time.slice(0, 19).replace('T', ' ')}
                     </td>
-                    <td className="py-3 px-4 text-white font-sans font-medium group-hover:text-cyan-300 transition-colors">
+                    <td className="py-3 px-4 text-white font-sans font-medium group-hover:text-[#D7FF52] transition-colors">
                       {ev.region || 'Unknown Region'}
                     </td>
-                    <td className="py-3 px-4 text-slate-300">
+                    <td className="py-3 px-4 text-[#A1AAA1]">
                       {ev.depth.toFixed(1)} km
                       {ev.is_default_depth && (
                         <span className="ml-1 text-[10px] text-amber-400 font-mono">(10km*)</span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-slate-400 text-[11px]">
+                    <td className="py-3 px-4 text-[#A1AAA1] text-[11px]">
                       {ev.latitude.toFixed(2)}°, {ev.longitude.toFixed(2)}°
                     </td>
                     <td className="py-3 px-4">
                       <Badge
                         variant={
                           ev.source_label === 'both'
-                            ? 'emerald'
+                            ? 'lime'
                             : ev.source_label === 'usgs_only'
-                            ? 'blue'
+                            ? 'cyan'
                             : 'amber'
                         }
                       >
                         {ev.source_label === 'both' ? 'BOTH' : ev.source_label.toUpperCase()}
                       </Badge>
                     </td>
-                    <td className="py-3 px-4 text-slate-400 text-[11px]">
+                    <td className="py-3 px-4 text-[#A1AAA1] text-[11px]">
                       {ev.usgs_id || ev.emsc_id || `#${ev.id}`}
                     </td>
                   </tr>
@@ -301,8 +301,8 @@ export const ExplorerView: React.FC = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="p-3 border-t border-tremor-border bg-tremor-surface/30 flex items-center justify-between text-xs font-mono">
-          <div className="text-slate-400">
+        <div className="p-4 border-t border-[#232F26] bg-[#151A17] flex items-center justify-between text-xs font-mono">
+          <div className="text-[#A1AAA1]">
             Page <span className="text-white font-bold">{page}</span> of{' '}
             <span className="text-white font-bold">{totalPages}</span>
           </div>
@@ -311,14 +311,14 @@ export const ExplorerView: React.FC = () => {
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="p-1.5 rounded-lg border border-tremor-border bg-tremor-surface hover:bg-tremor-card disabled:opacity-40 disabled:pointer-events-none text-slate-300"
+              className="p-2 rounded-lg border border-[#232F26] bg-[#101412] hover:bg-[#1E2621] disabled:opacity-40 disabled:pointer-events-none text-[#F2F5EF] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="p-1.5 rounded-lg border border-tremor-border bg-tremor-surface hover:bg-tremor-card disabled:opacity-40 disabled:pointer-events-none text-slate-300"
+              className="p-2 rounded-lg border border-[#232F26] bg-[#101412] hover:bg-[#1E2621] disabled:opacity-40 disabled:pointer-events-none text-[#F2F5EF] transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

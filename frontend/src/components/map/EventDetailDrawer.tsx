@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ExternalLink, Activity, Clock, MapPin, Layers, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { X, ExternalLink, Activity, Clock, MapPin, Layers, AlertTriangle, ShieldCheck, Compass } from 'lucide-react';
 import { Earthquake } from '../../types';
 import { Badge } from '../common/Badge';
 
@@ -14,62 +14,64 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
   const mag = event.magnitude;
   const magColor =
     mag >= 7.0
-      ? 'text-red-400 bg-red-500/10 border-red-500/30'
+      ? 'text-red-400 bg-red-500/10 border-red-500/30 shadow-[0_0_15px_rgba(239,68,68,0.2)]'
       : mag >= 6.0
-      ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
-      : mag >= 5.0
-      ? 'text-blue-400 bg-blue-500/10 border-blue-500/30'
-      : 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30';
+      ? 'text-amber-400 bg-amber-500/10 border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
+      : mag >= 5.5
+      ? 'text-yellow-300 bg-yellow-500/10 border-yellow-500/30'
+      : 'text-[#D7FF52] bg-[#D7FF52]/10 border-[#D7FF52]/30 shadow-[0_0_15px_rgba(215,255,82,0.15)]';
 
   const depthCategory =
     event.depth <= 70
-      ? { label: 'Shallow Crustal (0-70 km)', variant: 'cyan' as const }
+      ? { label: 'Shallow Crustal (0-70 km)', variant: 'lime' as const }
       : event.depth <= 300
       ? { label: 'Intermediate Slab (70-300 km)', variant: 'amber' as const }
       : { label: 'Deep Mantle (300-700 km)', variant: 'red' as const };
 
   return (
-    <div className="fixed inset-y-0 right-0 w-full sm:w-96 bg-tremor-darkest/95 border-l border-tremor-border z-50 p-6 overflow-y-auto backdrop-blur-xl shadow-2xl flex flex-col justify-between">
+    <div className="fixed inset-y-0 right-0 w-full sm:w-[420px] bg-[#0D120F]/95 border-l border-[#232F26] z-50 p-6 overflow-y-auto backdrop-blur-2xl shadow-2xl flex flex-col justify-between text-[#F2F5EF] animate-in slide-in-from-right duration-300">
       <div>
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-tremor-border">
-          <div className="flex items-center space-x-2">
-            <Activity className="w-4 h-4 text-cyan-400" />
-            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
-              Earthquake Details
+        <div className="flex items-center justify-between pb-4 border-b border-[#232F26]">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-6 h-6 rounded bg-[#D7FF52]/10 border border-[#D7FF52]/30 flex items-center justify-center">
+              <Activity className="w-3.5 h-3.5 text-[#D7FF52]" />
+            </div>
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#A1AAA1]">
+              Event Telemetry
             </span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-tremor-surface text-slate-400 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Magnitude & Title */}
         <div className="my-6">
-          <div className="flex items-center space-x-4 mb-3">
-            <div className={`px-4 py-2 rounded-xl border text-3xl font-mono font-black ${magColor}`}>
+          <div className="flex items-center space-x-4 mb-4">
+            <div className={`px-4 py-2.5 rounded-xl border text-3xl font-mono font-black ${magColor}`}>
               M{mag.toFixed(1)}
             </div>
             <div>
               <div className="text-lg font-bold text-white font-sans leading-tight">
-                {event.region || 'Unknown Region'}
+                {event.region || 'Global Seismicity Zone'}
               </div>
-              <div className="text-xs text-slate-400 font-mono mt-0.5">
+              <div className="text-xs text-[#A1AAA1] font-mono mt-1">
                 Event ID: {event.usgs_id || event.emsc_id || `#${event.id}`}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 mt-3">
+          <div className="flex flex-wrap gap-2">
             <Badge
               variant={
                 event.source_label === 'both'
-                  ? 'emerald'
+                  ? 'lime'
                   : event.source_label === 'usgs_only'
-                  ? 'blue'
+                  ? 'cyan'
                   : 'amber'
               }
             >
@@ -94,7 +96,7 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
 
         {/* 10km warning box */}
         {event.is_default_depth && (
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 mb-6 flex items-start space-x-2">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 mb-6 flex items-start space-x-2.5">
             <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-400" />
             <p>
               This earthquake hypocenter is recorded at exactly <strong>10.0 km</strong>, indicating a fixed nominal default depth assigned when depth resolution is unconstrained.
@@ -104,18 +106,18 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
 
         {/* Spatial & Temporal Parameters */}
         <div className="space-y-4 mb-6">
-          <div className="glass-panel p-3.5 rounded-lg space-y-2 text-xs font-mono">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center space-x-1.5">
-                <Clock className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="glass-panel p-4 rounded-xl space-y-3 text-xs font-mono border border-[#232F26]">
+            <div className="flex items-center justify-between text-[#A1AAA1]">
+              <span className="flex items-center space-x-2">
+                <Clock className="w-3.5 h-3.5 text-[#D7FF52]" />
                 <span>Origin Time (UTC)</span>
               </span>
               <span className="text-white font-medium">{event.time}</span>
             </div>
 
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center space-x-1.5">
-                <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="flex items-center justify-between text-[#A1AAA1]">
+              <span className="flex items-center space-x-2">
+                <Compass className="w-3.5 h-3.5 text-[#00C6C8]" />
                 <span>Coordinates</span>
               </span>
               <span className="text-white font-medium">
@@ -123,9 +125,9 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
               </span>
             </div>
 
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center space-x-1.5">
-                <Layers className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="flex items-center justify-between text-[#A1AAA1]">
+              <span className="flex items-center space-x-2">
+                <Layers className="w-3.5 h-3.5 text-[#A8E65A]" />
                 <span>Hypocentral Depth</span>
               </span>
               <span className="text-white font-medium">{event.depth.toFixed(1)} km</span>
@@ -134,23 +136,23 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
 
           {/* Inter-Agency Agreement */}
           {event.source_label === 'both' && (
-            <div className="glass-panel p-3.5 rounded-lg space-y-2.5 text-xs font-mono">
-              <div className="text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center space-x-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="glass-panel p-4 rounded-xl space-y-2.5 text-xs font-mono border border-[#232F26]">
+              <div className="text-[11px] font-bold text-[#A8E65A] uppercase tracking-wider flex items-center space-x-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D7FF52]" />
                 <span>Cross-Catalogue Reconciliation</span>
               </div>
 
-              <div className="flex justify-between text-slate-400">
+              <div className="flex justify-between text-[#A1AAA1]">
                 <span>Origin Time Diff (Δt):</span>
-                <span className="text-emerald-400 font-bold">{event.time_diff_s?.toFixed(2)} s</span>
+                <span className="text-[#D7FF52] font-bold">{event.time_diff_s?.toFixed(2)} s</span>
               </div>
-              <div className="flex justify-between text-slate-400">
+              <div className="flex justify-between text-[#A1AAA1]">
                 <span>Epicenter Distance (Δdist):</span>
-                <span className="text-emerald-400 font-bold">{event.dist_km?.toFixed(2)} km</span>
+                <span className="text-[#D7FF52] font-bold">{event.dist_km?.toFixed(2)} km</span>
               </div>
-              <div className="flex justify-between text-slate-400">
+              <div className="flex justify-between text-[#A1AAA1]">
                 <span>Magnitude Difference (ΔM):</span>
-                <span className="text-emerald-400 font-bold">{event.mag_diff?.toFixed(2)} units</span>
+                <span className="text-[#D7FF52] font-bold">{event.mag_diff?.toFixed(2)} units</span>
               </div>
             </div>
           )}
@@ -158,13 +160,13 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
       </div>
 
       {/* External Links */}
-      <div className="pt-4 border-t border-tremor-border flex space-x-2">
+      <div className="pt-4 border-t border-[#232F26] flex space-x-2.5">
         {event.usgs_id && (
           <a
             href={`https://earthquake.usgs.gov/earthquakes/eventpage/${event.usgs_id}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg bg-tremor-surface hover:bg-tremor-card border border-tremor-border text-xs font-mono text-cyan-400 transition-colors"
+            className="flex-1 flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-lg bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] hover:border-[#D7FF52]/40 text-xs font-mono text-[#D7FF52] transition-colors"
           >
             <span>USGS Portal</span>
             <ExternalLink className="w-3 h-3" />
@@ -175,7 +177,7 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({ event, onC
             href={`https://www.seismicportal.eu/event/${event.emsc_id}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg bg-tremor-surface hover:bg-tremor-card border border-tremor-border text-xs font-mono text-blue-400 transition-colors"
+            className="flex-1 flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-lg bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] hover:border-[#00C6C8]/40 text-xs font-mono text-[#00C6C8] transition-colors"
           >
             <span>EMSC Portal</span>
             <ExternalLink className="w-3 h-3" />

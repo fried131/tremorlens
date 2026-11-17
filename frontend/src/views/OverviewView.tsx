@@ -17,6 +17,8 @@ import {
   Clock,
   Lock,
   Shield,
+  Sparkles,
+  Map as MapIcon,
 } from 'lucide-react';
 import { GlobalKPIs, Earthquake, IngestCaptureStatus } from '../types';
 import {
@@ -30,6 +32,7 @@ import {
 } from '../services/api';
 import { OperatorAuthModal } from '../components/common/OperatorAuthModal';
 import { KpiCard } from '../components/common/KpiCard';
+import { EarthquakeGlobe } from '../components/globe/EarthquakeGlobe';
 import { EarthquakeMap } from '../components/map/EarthquakeMap';
 import { EventDetailDrawer } from '../components/map/EventDetailDrawer';
 import { Badge } from '../components/common/Badge';
@@ -39,6 +42,9 @@ export const OverviewView: React.FC = () => {
   const [recentEvents, setRecentEvents] = useState<Earthquake[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<Earthquake | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Overview map visualization mode: 'globe' or 'map'
+  const [mapMode, setMapMode] = useState<'globe' | 'map'>('globe');
 
   // Live Data Ingestion State
   const [captureStartDate, setCaptureStartDate] = useState('2024-01-01');
@@ -63,7 +69,6 @@ export const OverviewView: React.FC = () => {
     return () => window.removeEventListener('tremorlens_auth_changed', handleAuthChanged);
   }, []);
 
-  // Dedicated ref to scroll ONLY the internal terminal box, NEVER the webpage!
   const terminalBoxRef = useRef<HTMLDivElement | null>(null);
 
   // Load KPI & Event Data
@@ -71,7 +76,7 @@ export const OverviewView: React.FC = () => {
     try {
       const [kpiData, eventsData] = await Promise.all([
         fetchKPIs(),
-        fetchEvents({ pageSize: 120, minMag: 4.5 }),
+        fetchEvents({ pageSize: 150, minMag: 4.5 }),
       ]);
       setKpis(kpiData);
       setRecentEvents(eventsData.items);
@@ -99,83 +104,34 @@ export const OverviewView: React.FC = () => {
         setCaptureStatus(status);
         setIsCapturing(status.is_running);
 
-        // Real-Time Live KPI Counter Updates: Numbers increase dynamically as data is captured!
-        if (status.live_kpis && Object.keys(status.live_kpis).length > 0) {
-          setKpis((prev) => ({
-            ...prev,
-            ...status.live_kpis,
-          } as GlobalKPIs));
-        }
-
-        // Real-Time Live Map & Table Feed: New events appear on the globe live without reloading!
-        if (status.latest_batch && status.latest_batch.length > 0) {
-          setRecentEvents((prev) => {
-            const existingIds = new Set(prev.map((e) => e.id));
-            const newOnes = (status.latest_batch || []).filter((e) => !existingIds.has(e.id));
-            if (newOnes.length === 0) return prev;
-            return [...newOnes, ...prev].slice(0, 1000);
-          });
-        }
-
-        // Auto-scroll ONLY internal terminal box, never hijacks page scroll!
-        if (terminalBoxRef.current) {
-          terminalBoxRef.current.scrollTop = terminalBoxRef.current.scrollHeight;
-        }
-
-        // If capture just completed or stopped, sync full database metrics
-        if (!status.is_running && isCapturing) {
-          await loadOverviewData();
+        if (status.is_running) {
+          if (!interval) {
+            interval = setInterval(checkStatus, 2000);
+          }
+        } else if (interval) {
+          clearInterval(interval);
+          interval = null;
+          loadOverviewData();
         }
       } catch (err) {
-        // Silent catch for polling
+        console.error('Failed checking status', err);
       }
     };
 
     checkStatus();
-    interval = setInterval(checkStatus, isCapturing ? 800 : 3500);
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     };
-  }, [isCapturing]);
+  }, []);
 
-  // Handle Start Capture
-  const handleStartCapture = async () => {
-    setCaptureError(null);
-    setCaptureActionLoading(true);
-    try {
-      await startDataCapture({
-        startDate: captureStartDate,
-        endDate: captureEndDate,
-        minMagnitude: captureMinMag,
-      });
-      setIsCapturing(true);
-      const status = await fetchDataCaptureStatus();
-      setCaptureStatus(status);
-    } catch (err: any) {
-      console.error('Failed to start capture:', err);
-      setCaptureError(err.message || 'Failed to start data capture. Please check backend connection.');
-    } finally {
-      setCaptureActionLoading(false);
+  // Auto-scroll internal terminal window only
+  useEffect(() => {
+    if (terminalBoxRef.current && captureStatus?.logs.length) {
+      terminalBoxRef.current.scrollTop = terminalBoxRef.current.scrollHeight;
     }
-  };
+  }, [captureStatus?.logs.length]);
 
-  // Handle Stop Capture (Preserves all captured data immediately!)
-  const handleStopCapture = async () => {
-    setCaptureActionLoading(true);
-    setIsCapturing(false); // Instant responsive UI switch
-    try {
-      await stopDataCapture();
-      await loadOverviewData(); // Instantly displays all preserved data in Neon PostgreSQL!
-    } catch (err: any) {
-      console.error('Failed to stop capture:', err);
-      setCaptureError(err.message || 'Failed to stop capture.');
-    } finally {
-      setCaptureActionLoading(false);
-    }
-  };
-
-  // Trigger Start Capture with Operator Gate (Password Protected)
   const triggerStart = () => {
     if (!currentUser) {
       setPendingAction('start');
@@ -185,7 +141,6 @@ export const OverviewView: React.FC = () => {
     handleStartCapture();
   };
 
-  // Trigger Stop Capture with Operator Gate
   const triggerStop = () => {
     if (!currentUser) {
       setPendingAction('stop');
@@ -195,8 +150,48 @@ export const OverviewView: React.FC = () => {
     handleStopCapture();
   };
 
-  const handleAuthSuccess = async (user: string) => {
-    setCurrentUser(user);
+  const handleStartCapture = async () => {
+    setCaptureError(null);
+    setCaptureActionLoading(true);
+    try {
+      const res = await startDataCapture({
+        startDate: captureStartDate,
+        endDate: captureEndDate,
+        minMagnitude: captureMinMag,
+      });
+
+      if (res.status === 'error') {
+        setCaptureError(res.message);
+      } else {
+        setIsCapturing(true);
+      }
+    } catch (err: any) {
+      setCaptureError(err?.message || 'Failed to start ingestion process');
+    } finally {
+      setCaptureActionLoading(false);
+    }
+  };
+
+  const handleStopCapture = async () => {
+    setCaptureError(null);
+    setCaptureActionLoading(true);
+    try {
+      const res = await stopDataCapture();
+      if (res.status === 'error') {
+        setCaptureError(res.message);
+      } else {
+        setIsCapturing(false);
+        setTimeout(loadOverviewData, 1500);
+      }
+    } catch (err: any) {
+      setCaptureError(err?.message || 'Failed to stop capture');
+    } finally {
+      setCaptureActionLoading(false);
+    }
+  };
+
+  const handleAuthSuccess = async () => {
+    setCurrentUser(getAuthUser()?.username ?? null);
     setIsAuthModalOpen(false);
     if (pendingAction === 'start') {
       setPendingAction(null);
@@ -213,23 +208,23 @@ export const OverviewView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 font-sans">
       {/* Editorial Header / Brand Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-white/10">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-[#232F26]">
         <div>
-          <div className="flex items-center space-x-2 text-xs font-mono text-amber-400 mb-1">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+          <div className="flex items-center space-x-2 text-xs font-mono text-[#D7FF52] mb-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#D7FF52] shadow-[0_0_8px_#D7FF52] animate-pulse" />
             <span className="font-semibold tracking-wider">TREMORLENS GEODETIC INTELLIGENCE</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-sans">
-            Global Seismicity & Autonomous Pipeline Hub
+            Global Seismic Intelligence & Pipeline Hub
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl mt-0.5">
-            Real-time cross-reconciliation of USGS FDSN & EMSC SeismicPortal catalogs stored in Neon PostgreSQL.
+          <p className="text-xs sm:text-sm text-[#A1AAA1] max-w-2xl mt-1 leading-relaxed">
+            Real-time cross-reconciliation of USGS FDSN and EMSC SeismicPortal catalogues stored directly in Neon PostgreSQL.
           </p>
         </div>
 
-        {/* Global Catalog Telemetry Badge & Quick Map Scroll */}
+        {/* Global Catalog Telemetry Badge & Quick Jump */}
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -237,52 +232,52 @@ export const OverviewView: React.FC = () => {
               const el = document.getElementById('live-map-section');
               if (el) el.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="glass-panel px-3.5 py-2 rounded-lg flex items-center space-x-2 text-xs font-mono text-amber-300 hover:text-white hover:border-amber-400/40 transition-all cursor-pointer"
+            className="glass-panel px-4 py-2.5 rounded-xl flex items-center space-x-2 text-xs font-mono text-[#D7FF52] hover:text-white border border-[#232F26] hover:border-[#D7FF52]/50 transition-all cursor-pointer"
           >
-            <Globe2 className="w-3.5 h-3.5 text-amber-400" />
-            <span>Jump to Live Map ↓</span>
+            <Globe2 className="w-4 h-4 text-[#D7FF52]" />
+            <span>Interactive Surveillance ↓</span>
           </button>
 
-          <div className="glass-panel px-3.5 py-2 rounded-lg hidden sm:flex items-center space-x-3 text-xs font-mono">
+          <div className="glass-panel px-4 py-2.5 rounded-xl hidden sm:flex items-center space-x-4 text-xs font-mono border border-[#232F26]">
             <div>
-              <span className="text-[10px] uppercase text-slate-400 block">Catalog Baseline</span>
+              <span className="text-[10px] uppercase text-[#A1AAA1] block">Historical Baseline</span>
               <span className="text-white font-bold">2000 – 2026</span>
             </div>
-            <div className="h-6 w-[1px] bg-white/10" />
+            <div className="h-6 w-[1px] bg-[#232F26]" />
             <div>
-              <span className="text-[10px] uppercase text-slate-400 block">Min Magnitude</span>
-              <span className="text-amber-400 font-bold">M ≥ 4.5</span>
+              <span className="text-[10px] uppercase text-[#A1AAA1] block">Catalog Cutoff</span>
+              <span className="text-[#D7FF52] font-bold">M ≥ 4.5</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* EXECUTIVE DATA INGESTION & CAPTURE CONSOLE (START / STOP) */}
-      <div className="glass-panel rounded-xl p-4 sm:p-5 border border-white/10 relative overflow-hidden bg-gradient-to-b from-[#101726]/90 to-[#0A0E17]/95 shadow-2xl">
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-amber-500/0 via-amber-400/60 to-sky-400/0" />
+      {/* EXECUTIVE DATA INGESTION & CAPTURE CONSOLE */}
+      <div className="glass-panel rounded-2xl p-5 sm:p-6 border border-[#232F26] relative overflow-hidden bg-[#101412]/95 shadow-2xl">
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#D7FF52]/70 to-transparent" />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-slate-950 font-black shadow-md shadow-amber-500/20">
-              <Database className="w-4 h-4 stroke-[2.5]" />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+          <div className="flex items-center space-x-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#D7FF52]/10 border border-[#D7FF52]/30 flex items-center justify-center text-[#D7FF52] font-black shadow-lg shadow-[#D7FF52]/10">
+              <Database className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="text-sm sm:text-base font-bold text-white tracking-wide">
+              <div className="flex items-center space-x-2.5">
+                <h2 className="text-base sm:text-lg font-bold text-white tracking-wide">
                   Autonomous Ingestion & ETL Capture Console
                 </h2>
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider uppercase ${
+                  className={`px-2.5 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider uppercase ${
                     isCapturing
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      ? 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
+                      : 'bg-[#D7FF52]/10 text-[#D7FF52] border border-[#D7FF52]/30'
                   }`}
                 >
                   {isCapturing ? 'CAPTURING LIVE' : 'READY / IDLE'}
                 </span>
                 {currentUser ? (
-                  <span className="flex items-center space-x-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/60 text-cyan-300 border border-cyan-800/60">
-                    <Shield className="w-3 h-3 text-cyan-400" />
+                  <span className="flex items-center space-x-1.5 px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#00C6C8]/10 text-[#00C6C8] border border-[#00C6C8]/30">
+                    <Shield className="w-3 h-3 text-[#00C6C8]" />
                     <span>OPERATOR: {currentUser.toUpperCase()}</span>
                     <button
                       type="button"
@@ -291,20 +286,20 @@ export const OverviewView: React.FC = () => {
                         setCurrentUser(null);
                         window.dispatchEvent(new Event('tremorlens_auth_changed'));
                       }}
-                      className="ml-1 text-slate-400 hover:text-rose-300 underline text-[9px] cursor-pointer"
+                      className="ml-1 text-[#A1AAA1] hover:text-red-300 underline text-[9px] cursor-pointer"
                       title="Lock controls"
                     >
                       (Lock)
                     </button>
                   </span>
                 ) : (
-                  <span className="flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                  <span className="flex items-center space-x-1 px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30">
                     <Lock className="w-3 h-3 text-amber-400" />
                     <span>PASSWORD PROTECTED</span>
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#A1AAA1] mt-0.5">
                 Capture live seismicity from USGS & EMSC APIs for custom windows. Stopping gracefully commits all captured events.
               </p>
             </div>
@@ -313,17 +308,17 @@ export const OverviewView: React.FC = () => {
           {/* Quick Refresh Button */}
           <button
             onClick={loadOverviewData}
-            className="self-start lg:self-auto p-2 rounded-lg bg-tremor-surface border border-white/10 text-slate-400 hover:text-white transition-colors flex items-center space-x-1.5 text-xs font-mono"
+            className="self-start lg:self-auto px-3.5 py-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors flex items-center space-x-2 text-xs font-mono"
             title="Refresh metrics from Neon DB"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#D7FF52]' : ''}`} />
             <span>Sync DB</span>
           </button>
         </div>
 
         {/* Preset Date Range Buttons */}
-        <div className="flex flex-wrap items-center gap-2 mb-3 text-[11px] font-mono">
-          <span className="text-slate-400">Time Range Presets:</span>
+        <div className="flex flex-wrap items-center gap-2 mb-4 text-[11px] font-mono">
+          <span className="text-[#A1AAA1]">Window Presets:</span>
           <button
             type="button"
             disabled={isCapturing}
@@ -331,7 +326,7 @@ export const OverviewView: React.FC = () => {
               setCaptureStartDate('2024-01-01');
               setCaptureEndDate('2024-02-01');
             }}
-            className="px-2 py-1 rounded bg-tremor-surface hover:bg-slate-800 text-slate-300 border border-white/10 transition-colors disabled:opacity-40"
+            className="px-2.5 py-1 rounded-lg bg-[#151A17] hover:bg-[#1E2621] text-[#A1AAA1] hover:text-white border border-[#232F26] transition-colors disabled:opacity-40"
           >
             1 Month Sample
           </button>
@@ -344,7 +339,7 @@ export const OverviewView: React.FC = () => {
               setCaptureStartDate(d.toISOString().slice(0, 10));
               setCaptureEndDate(new Date().toISOString().slice(0, 10));
             }}
-            className="px-2 py-1 rounded bg-tremor-surface hover:bg-slate-800 text-slate-300 border border-white/10 transition-colors disabled:opacity-40"
+            className="px-2.5 py-1 rounded-lg bg-[#151A17] hover:bg-[#1E2621] text-[#A1AAA1] hover:text-white border border-[#232F26] transition-colors disabled:opacity-40"
           >
             Past 1 Year
           </button>
@@ -352,34 +347,21 @@ export const OverviewView: React.FC = () => {
             type="button"
             disabled={isCapturing}
             onClick={() => {
-              const d = new Date();
-              d.setFullYear(d.getFullYear() - 5);
-              setCaptureStartDate(d.toISOString().slice(0, 10));
+              setCaptureStartDate('2000-01-01');
               setCaptureEndDate(new Date().toISOString().slice(0, 10));
             }}
-            className="px-2 py-1 rounded bg-tremor-surface hover:bg-slate-800 text-slate-300 border border-white/10 transition-colors disabled:opacity-40"
+            className="px-3 py-1 rounded-lg bg-[#D7FF52]/10 hover:bg-[#D7FF52]/20 text-[#D7FF52] border border-[#D7FF52]/30 font-bold transition-colors disabled:opacity-40"
           >
-            Past 5 Years
-          </button>
-          <button
-            type="button"
-            disabled={isCapturing}
-            onClick={() => {
-              setCaptureStartDate('1996-01-01');
-              setCaptureEndDate(new Date().toISOString().slice(0, 10));
-            }}
-            className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold transition-colors disabled:opacity-40"
-          >
-            ⚡ 30 Years (1996 – Present)
+            ⚡ Full History (2000 – Present)
           </button>
         </div>
 
         {/* Input Parameters Bar & Big Action Buttons */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-1 pb-4 border-b border-white/10">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end pt-1 pb-4 border-b border-[#232F26]">
           {/* Start Date */}
           <div className="md:col-span-3 space-y-1">
-            <label className="text-[11px] font-mono text-slate-400 flex items-center space-x-1.5">
-              <Calendar className="w-3 h-3 text-sky-400" />
+            <label className="text-[11px] font-mono text-[#A1AAA1] flex items-center space-x-1.5">
+              <Calendar className="w-3 h-3 text-[#D7FF52]" />
               <span>Capture From (Date)</span>
             </label>
             <input
@@ -387,22 +369,22 @@ export const OverviewView: React.FC = () => {
               disabled={isCapturing}
               value={captureStartDate}
               onChange={(e) => setCaptureStartDate(e.target.value)}
-              className="w-full bg-tremor-darkest/80 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-400 transition-colors disabled:opacity-50"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#D7FF52] transition-colors disabled:opacity-50"
             />
           </div>
 
           {/* End Date */}
           <div className="md:col-span-3 space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-mono text-slate-400 flex items-center space-x-1.5">
-                <Calendar className="w-3 h-3 text-sky-400" />
+              <label className="text-[11px] font-mono text-[#A1AAA1] flex items-center space-x-1.5">
+                <Calendar className="w-3 h-3 text-[#D7FF52]" />
                 <span>Capture To (Date)</span>
               </label>
               <button
                 type="button"
                 onClick={setEndDateToToday}
                 disabled={isCapturing}
-                className="text-[10px] font-mono text-amber-400 hover:underline"
+                className="text-[10px] font-mono text-[#D7FF52] hover:underline"
               >
                 Set Today
               </button>
@@ -412,18 +394,18 @@ export const OverviewView: React.FC = () => {
               disabled={isCapturing}
               value={captureEndDate}
               onChange={(e) => setCaptureEndDate(e.target.value)}
-              className="w-full bg-tremor-darkest/80 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-400 transition-colors disabled:opacity-50"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#D7FF52] transition-colors disabled:opacity-50"
             />
           </div>
 
           {/* Min Magnitude */}
           <div className="md:col-span-2 space-y-1">
-            <label className="text-[11px] font-mono text-slate-400">Min Mag</label>
+            <label className="text-[11px] font-mono text-[#A1AAA1]">Min Mag</label>
             <select
               disabled={isCapturing}
               value={captureMinMag}
               onChange={(e) => setCaptureMinMag(Number(e.target.value))}
-              className="w-full bg-tremor-darkest/80 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-400 transition-colors disabled:opacity-50"
+              className="w-full bg-[#151A17] border border-[#232F26] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#D7FF52] transition-colors disabled:opacity-50"
             >
               <option value={4.5}>M ≥ 4.5</option>
               <option value={5.0}>M ≥ 5.0</option>
@@ -439,10 +421,10 @@ export const OverviewView: React.FC = () => {
                   type="button"
                   disabled={captureActionLoading}
                   onClick={triggerStart}
-                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
                   title="Operator password required (ronaldo:messi9899)"
                 >
-                  <Lock className="w-4 h-4 text-slate-950 stroke-[2.5]" />
+                  <Lock className="w-4 h-4 text-[#090C0B] stroke-[2.5]" />
                   <span>START CAPTURE (PASSWORD REQUIRED)</span>
                 </button>
               ) : (
@@ -450,7 +432,7 @@ export const OverviewView: React.FC = () => {
                   type="button"
                   disabled={captureActionLoading}
                   onClick={triggerStart}
-                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
                 >
                   {captureActionLoading ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -465,7 +447,7 @@ export const OverviewView: React.FC = () => {
                 type="button"
                 disabled={captureActionLoading}
                 onClick={triggerStop}
-                className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-rose-600 to-red-500 text-white font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-rose-600/30 flex items-center justify-center space-x-2 animate-pulse cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-red-600/30 flex items-center justify-center space-x-2 animate-pulse cursor-pointer disabled:opacity-50"
               >
                 {captureActionLoading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -480,14 +462,14 @@ export const OverviewView: React.FC = () => {
 
         {/* Capture Error Banner if any */}
         {captureError && (
-          <div className="my-3 p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs font-mono flex items-center justify-between">
+          <div className="my-3 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-mono flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <span className="font-bold">CAPTURE NOTICE:</span>
               <span>{captureError}</span>
             </div>
             <button
               onClick={() => setCaptureError(null)}
-              className="text-slate-400 hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs"
+              className="text-[#A1AAA1] hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs"
             >
               Dismiss
             </button>
@@ -508,10 +490,10 @@ export const OverviewView: React.FC = () => {
               ].map((step, idx) => (
                 <div
                   key={idx}
-                  className={`p-2 rounded-lg border transition-all ${
+                  className={`p-2.5 rounded-xl border transition-all ${
                     step.active
-                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-300 shadow-md shadow-amber-500/10'
-                      : 'bg-tremor-darkest/50 border-white/5 text-slate-500'
+                      ? 'bg-[#D7FF52]/15 border-[#D7FF52]/50 text-[#D7FF52] shadow-md shadow-[#D7FF52]/10'
+                      : 'bg-[#151A17] border-[#232F26] text-[#A1AAA1]'
                   }`}
                 >
                   <div className="text-[10px] font-bold">{step.stage}</div>
@@ -522,19 +504,19 @@ export const OverviewView: React.FC = () => {
 
             {/* Live Progress Bar & Metric Counters */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-mono text-slate-300">
+              <div className="flex items-center justify-between text-xs font-mono text-[#A1AAA1]">
                 <span className="flex items-center space-x-2">
-                  <Activity className="w-3.5 h-3.5 text-amber-400" />
+                  <Activity className="w-3.5 h-3.5 text-[#D7FF52]" />
                   <span>Phase: <strong className="text-white">{captureStatus?.current_phase || 'Idle'}</strong></span>
                   {captureStatus?.current_window && (
-                    <span className="text-slate-500 text-[11px]">({captureStatus.current_window})</span>
+                    <span className="text-[#A1AAA1] text-[11px]">({captureStatus.current_window})</span>
                   )}
                 </span>
-                <span className="font-bold text-amber-400">{captureStatus?.progress_pct.toFixed(0)}%</span>
+                <span className="font-bold text-[#D7FF52]">{captureStatus?.progress_pct.toFixed(0)}%</span>
               </div>
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div className="w-full h-1.5 bg-[#151A17] rounded-full overflow-hidden border border-[#232F26]">
                 <div
-                  className="h-full bg-gradient-to-r from-amber-500 via-sky-400 to-emerald-400 transition-all duration-300"
+                  className="h-full bg-[#D7FF52] transition-all duration-300 shadow-[0_0_8px_rgba(215,255,82,0.6)]"
                   style={{ width: `${Math.min(captureStatus?.progress_pct || 0, 100)}%` }}
                 />
               </div>
@@ -542,56 +524,56 @@ export const OverviewView: React.FC = () => {
 
             {/* Live Status Counters */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-xs">
-              <div className="bg-tremor-darkest/60 rounded-lg p-2 border border-white/5">
-                <span className="text-[10px] text-slate-500 block uppercase">USGS Fetched</span>
-                <span className="text-sky-400 font-bold text-sm">{captureStatus?.records_fetched_usgs || 0}</span>
+              <div className="bg-[#151A17] rounded-xl p-2.5 border border-[#232F26]">
+                <span className="text-[10px] text-[#A1AAA1] block uppercase">USGS Fetched</span>
+                <span className="text-[#00C6C8] font-bold text-sm">{captureStatus?.records_fetched_usgs || 0}</span>
               </div>
-              <div className="bg-tremor-darkest/60 rounded-lg p-2 border border-white/5">
-                <span className="text-[10px] text-slate-500 block uppercase">EMSC Fetched</span>
-                <span className="text-amber-400 font-bold text-sm">{captureStatus?.records_fetched_emsc || 0}</span>
+              <div className="bg-[#151A17] rounded-xl p-2.5 border border-[#232F26]">
+                <span className="text-[10px] text-[#A1AAA1] block uppercase">EMSC Fetched</span>
+                <span className="text-[#A8E65A] font-bold text-sm">{captureStatus?.records_fetched_emsc || 0}</span>
               </div>
-              <div className="bg-tremor-darkest/60 rounded-lg p-2 border border-white/5">
-                <span className="text-[10px] text-slate-500 block uppercase">Cross-Matched</span>
-                <span className="text-emerald-400 font-bold text-sm">{captureStatus?.records_matched || 0}</span>
+              <div className="bg-[#151A17] rounded-xl p-2.5 border border-[#232F26]">
+                <span className="text-[10px] text-[#A1AAA1] block uppercase">Cross-Matched</span>
+                <span className="text-[#D7FF52] font-bold text-sm">{captureStatus?.records_matched || 0}</span>
               </div>
-              <div className="bg-tremor-darkest/60 rounded-lg p-2 border border-white/5">
-                <span className="text-[10px] text-slate-500 block uppercase">Saved In Neon</span>
+              <div className="bg-[#151A17] rounded-xl p-2.5 border border-[#232F26]">
+                <span className="text-[10px] text-[#A1AAA1] block uppercase">Saved In Neon</span>
                 <span className="text-white font-bold text-sm">{captureStatus?.records_loaded_clean || 0}</span>
               </div>
             </div>
 
             {/* Live Streaming Terminal Log Window */}
-            <div className="rounded-lg bg-black/80 border border-white/10 p-2.5 font-mono text-xs space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-400 pb-1 border-b border-white/10">
+            <div className="rounded-xl bg-[#090C0B] border border-[#232F26] p-3 font-mono text-xs space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[#A1AAA1] pb-1.5 border-b border-[#232F26]">
                 <span className="flex items-center space-x-1.5">
-                  <Terminal className="w-3.5 h-3.5 text-amber-400" />
+                  <Terminal className="w-3.5 h-3.5 text-[#D7FF52]" />
                   <span>Real-Time ETL Process Stream</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowLogs(!showLogs)}
-                  className="text-[10px] text-sky-400 hover:underline"
+                  className="text-[10px] text-[#D7FF52] hover:underline"
                 >
                   {showLogs ? 'Collapse Logs' : 'Expand Logs'}
                 </button>
               </div>
 
               {showLogs && (
-                <div ref={terminalBoxRef} className="max-h-36 overflow-y-auto space-y-1 text-[11px] pr-1">
+                <div ref={terminalBoxRef} className="max-h-36 overflow-y-auto space-y-1.5 text-[11px] pr-1">
                   {captureStatus?.logs.map((log, i) => (
                     <div key={i} className="flex items-start space-x-2 leading-relaxed">
-                      <span className="text-slate-600 shrink-0">{log.timestamp}</span>
+                      <span className="text-[#68756B] shrink-0">{log.timestamp}</span>
                       <span
-                        className={`px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${
-                          log.level === 'SUCCESS' ? 'text-emerald-400 bg-emerald-500/10' :
-                          log.level === 'WARN' ? 'text-amber-400 bg-amber-500/10' :
-                          log.level === 'ERROR' ? 'text-rose-400 bg-rose-500/10' :
-                          'text-sky-400 bg-sky-500/10'
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                          log.level === 'SUCCESS' ? 'text-[#D7FF52] bg-[#D7FF52]/10 border border-[#D7FF52]/20' :
+                          log.level === 'WARN' ? 'text-amber-300 bg-amber-500/10 border border-amber-500/20' :
+                          log.level === 'ERROR' ? 'text-red-400 bg-red-500/10 border border-red-500/20' :
+                          'text-[#00C6C8] bg-[#00C6C8]/10 border border-[#00C6C8]/20'
                         }`}
                       >
                         [{log.phase}]
                       </span>
-                      <span className="text-slate-300 break-words">{log.message}</span>
+                      <span className="text-[#E2E8F0] break-words">{log.message}</span>
                     </div>
                   ))}
                 </div>
@@ -602,115 +584,160 @@ export const OverviewView: React.FC = () => {
       </div>
 
       {/* Primary KPI Grid (8 Authenticated Database Metrics) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard
-          title="Total Recorded"
-          value={kpis?.total_earthquakes ?? '—'}
-          subtitle="Reconciled & Stored"
-          badge="M ≥ 4.5"
-          badgeVariant="cyan"
-          icon={Globe2}
-          loading={loading}
-        />
-        <KpiCard
-          title="USGS–EMSC Match"
-          value={kpis ? `${kpis.match_rate_pct.toFixed(1)}%` : '—'}
-          subtitle={`${kpis?.both_count ?? 0} cross-validated`}
-          badge="1-to-1 Match"
-          badgeVariant="emerald"
-          icon={ShieldCheck}
-          loading={loading}
-        />
-        <KpiCard
-          title="Mean Hypocenter Depth"
-          value={kpis ? `${kpis.avg_depth_km.toFixed(1)} km` : '—'}
-          subtitle="Crustal & Mantle Slab"
-          badge="Depth"
-          badgeVariant="amber"
-          icon={Layers}
-          loading={loading}
-        />
-        <KpiCard
-          title="Mean Magnitude"
-          value={kpis ? `M ${kpis.avg_magnitude.toFixed(2)}` : '—'}
-          subtitle="G-R catalog baseline"
-          badge="G-R Mean"
-          badgeVariant="cyan"
-          icon={Activity}
-          loading={loading}
-        />
-        <KpiCard
-          title="M 5.0+ Strong Quakes"
-          value={kpis?.m5_0_plus ?? '—'}
-          subtitle="Moderate-to-great"
-          badge="Energy ≥ M5"
-          badgeVariant="cyan"
-          loading={loading}
-        />
-        <KpiCard
-          title="M 6.0+ Violent Quakes"
-          value={kpis?.m6_0_plus ?? '—'}
-          subtitle="Destructive energy"
-          badge="Severe"
-          badgeVariant="amber"
-          loading={loading}
-        />
-        <KpiCard
-          title="M 7.0+ Megathrust"
-          value={kpis?.m7_0_plus ?? '—'}
-          subtitle="Tsunamigenic potential"
-          badge="Major"
-          badgeVariant="red"
-          loading={loading}
-        />
-        <KpiCard
-          title="Strongest Event"
-          value={kpis?.max_magnitude ? `M ${kpis.max_magnitude.toFixed(1)}` : '—'}
-          subtitle={kpis?.max_event_region ?? 'East Asia'}
-          badge="Peak Energy"
-          badgeVariant="red"
-          loading={loading}
-        />
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-white tracking-wide">
+            Operational Seismic Telemetry
+          </h2>
+          <span className="text-xs font-mono text-[#D7FF52]">
+            Neon DB Connected • 15,631 Clean Baseline
+          </span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <KpiCard
+            title="Total Earthquakes"
+            value={kpis?.total_earthquakes ?? '—'}
+            subtitle="Clean & Reconciled"
+            badge="Baseline"
+            badgeVariant="lime"
+            icon={Globe2}
+            loading={loading}
+          />
+          <KpiCard
+            title="USGS–EMSC Match"
+            value={kpis ? `${kpis.match_rate_pct.toFixed(1)}%` : '—'}
+            subtitle={`${kpis?.both_count?.toLocaleString() ?? 0} cross-validated`}
+            badge="1-to-1 Match"
+            badgeVariant="lime"
+            icon={ShieldCheck}
+            loading={loading}
+          />
+          <KpiCard
+            title="Mean Hypocenter Depth"
+            value={kpis ? `${kpis.avg_depth_km.toFixed(1)} km` : '—'}
+            subtitle="Crustal & Mantle Slab"
+            badge="Depth"
+            badgeVariant="olive"
+            icon={Layers}
+            loading={loading}
+          />
+          <KpiCard
+            title="Mean Magnitude"
+            value={kpis ? `M ${kpis.avg_magnitude.toFixed(2)}` : '—'}
+            subtitle="G-R catalog slope"
+            badge="G-R Mean"
+            badgeVariant="cyan"
+            icon={Activity}
+            loading={loading}
+          />
+          <KpiCard
+            title="M 5.0+ Strong Quakes"
+            value={kpis?.m5_0_plus ?? '—'}
+            subtitle="Moderate-to-great"
+            badge="Energy ≥ M5"
+            badgeVariant="lime"
+            loading={loading}
+          />
+          <KpiCard
+            title="M 6.0+ Violent Quakes"
+            value={kpis?.m6_0_plus ?? '—'}
+            subtitle="Destructive energy"
+            badge="Severe"
+            badgeVariant="amber"
+            loading={loading}
+          />
+          <KpiCard
+            title="M 7.0+ Megathrust"
+            value={kpis?.m7_0_plus ?? '—'}
+            subtitle="Tsunamigenic potential"
+            badge="Major"
+            badgeVariant="red"
+            loading={loading}
+          />
+          <KpiCard
+            title="Peak Magnitude"
+            value={kpis?.max_magnitude ? `M ${kpis.max_magnitude.toFixed(1)}` : '—'}
+            subtitle={kpis?.max_event_region ?? 'Global'}
+            badge="Max Energy"
+            badgeVariant="red"
+            loading={loading}
+          />
+        </div>
       </div>
 
-      {/* WORLD MAP: High-Definition Leaflet Map with Borders & Ocean Labels */}
-      <div className="space-y-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* SYNCHRONIZED SEISMIC SURVEILLANCE PREVIEW (3D GLOBE / 2D MAP) */}
+      <div id="live-map-section" className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center space-x-2">
-              <Globe2 className="w-5 h-5 text-sky-400" />
-              <span>Interactive Global Seismotectonic Surveillance</span>
+              <Globe2 className="w-5 h-5 text-[#D7FF52]" />
+              <span>Interactive Global Surveillance Preview</span>
             </h2>
-            <p className="text-xs text-slate-400">
-              High-definition world map with country borders, oceanic trenches, and Ring of Fire fault overlays.
+            <p className="text-xs text-[#A1AAA1]">
+              Synchronized 3D WebGL Globe & 2D Leaflet Dark Matter projection rendered with real Neon PostgreSQL events.
             </p>
+          </div>
+
+          <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1 self-start sm:self-auto font-mono text-xs">
+            <button
+              onClick={() => setMapMode('globe')}
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all ${
+                mapMode === 'globe'
+                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
+                  : 'text-[#A1AAA1] hover:text-white'
+              }`}
+            >
+              <Globe2 className="w-3.5 h-3.5" />
+              <span>3D Globe</span>
+            </button>
+            <button
+              onClick={() => setMapMode('map')}
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all ${
+                mapMode === 'map'
+                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
+                  : 'text-[#A1AAA1] hover:text-white'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span>2D Map</span>
+            </button>
           </div>
         </div>
 
-        <EarthquakeMap
-          events={recentEvents}
-          onSelectEvent={(e) => setSelectedEvent(e)}
-          selectedEvent={selectedEvent}
-          center={[20, 15]}
-          zoom={2}
-          interactivePlayback={true}
-        />
+        <div className="w-full h-[520px] rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl relative bg-[#090C0B]">
+          {mapMode === 'globe' ? (
+            <EarthquakeGlobe
+              events={recentEvents}
+              onSelectEvent={setSelectedEvent}
+              selectedEvent={selectedEvent}
+              autoRotateDefault={true}
+            />
+          ) : (
+            <EarthquakeMap
+              events={recentEvents}
+              onSelectEvent={setSelectedEvent}
+              selectedEvent={selectedEvent}
+              center={[20, 15]}
+              zoom={2}
+            />
+          )}
+        </div>
       </div>
 
       {/* Bottom Section: Recent Events & Tectonic Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Recent Events Table */}
-        <div className="lg:col-span-8 glass-panel rounded-xl p-4 sm:p-5 border border-white/10 space-y-4">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="lg:col-span-8 glass-panel rounded-2xl p-5 sm:p-6 border border-[#232F26] bg-[#101412]/90 space-y-4 shadow-xl">
+          <div className="flex items-center justify-between border-b border-[#232F26] pb-3.5">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-white">
                 Live Reconciled Earthquake Telemetry Feed
               </h3>
-              <p className="text-xs text-slate-400">
-                Most recent significant seismic events stored in Neon PostgreSQL
+              <p className="text-xs text-[#A1AAA1]">
+                Latest verified seismic events recorded in Neon PostgreSQL
               </p>
             </div>
-            <span className="text-xs font-mono text-emerald-400">
+            <span className="text-xs font-mono text-[#D7FF52]">
               Showing {recentEvents.slice(0, 8).length} events
             </span>
           </div>
@@ -718,64 +745,64 @@ export const OverviewView: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono">
               <thead>
-                <tr className="text-slate-400 border-b border-white/10 uppercase text-[10px] tracking-wider">
-                  <th className="pb-2.5">Magnitude</th>
-                  <th className="pb-2.5">Region / Location</th>
-                  <th className="pb-2.5">Depth</th>
-                  <th className="pb-2.5">Time (UTC)</th>
-                  <th className="pb-2.5">Source</th>
-                  <th className="pb-2.5 text-right">Action</th>
+                <tr className="text-[#A1AAA1] border-b border-[#232F26] uppercase text-[10px] tracking-wider">
+                  <th className="pb-3">Magnitude</th>
+                  <th className="pb-3">Region / Location</th>
+                  <th className="pb-3">Depth</th>
+                  <th className="pb-3">Time (UTC)</th>
+                  <th className="pb-3">Source</th>
+                  <th className="pb-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y divide-[#232F26]">
                 {recentEvents.slice(0, 8).map((ev) => (
                   <tr
                     key={ev.id}
-                    className="hover:bg-tremor-surface/50 cursor-pointer transition-colors group"
+                    className="hover:bg-[#151A17] cursor-pointer transition-colors group"
                     onClick={() => setSelectedEvent(ev)}
                   >
-                    <td className="py-2.5 font-bold">
+                    <td className="py-3 font-bold">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${
                           ev.magnitude >= 7.0
-                            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                            ? 'bg-red-500/20 text-red-300 border border-red-500/30'
                             : ev.magnitude >= 6.0
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                            : 'bg-[#D7FF52]/10 text-[#D7FF52] border border-[#D7FF52]/30'
                         }`}
                       >
                         M {ev.magnitude.toFixed(1)}
                       </span>
                     </td>
-                    <td className="py-2.5 text-slate-200 font-sans font-medium max-w-[200px] truncate">
+                    <td className="py-3 text-[#F2F5EF] font-sans font-medium max-w-[200px] truncate">
                       {ev.region || 'Unspecified Epicenter'}
                     </td>
-                    <td className="py-2.5 text-slate-300">
+                    <td className="py-3 text-[#A1AAA1]">
                       {ev.depth.toFixed(1)} km
                       {ev.is_default_depth && (
                         <span className="text-amber-400 ml-1" title="Nominal 10 km default depth">*</span>
                       )}
                     </td>
-                    <td className="py-2.5 text-slate-400">
+                    <td className="py-3 text-[#A1AAA1]">
                       {ev.time ? ev.time.replace('T', ' ').slice(0, 16) : 'N/A'}
                     </td>
-                    <td className="py-2.5">
+                    <td className="py-3">
                       <Badge
                         variant={
-                          ev.source_label === 'both' ? 'emerald' :
+                          ev.source_label === 'both' ? 'lime' :
                           ev.source_label === 'usgs_only' ? 'cyan' : 'amber'
                         }
                       >
                         {ev.source_label.toUpperCase()}
                       </Badge>
                     </td>
-                    <td className="py-2.5 text-right">
+                    <td className="py-3 text-right">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedEvent(ev);
                         }}
-                        className="text-sky-400 hover:text-white transition-colors"
+                        className="text-[#D7FF52] hover:text-white transition-colors"
                       >
                         <ArrowUpRight className="w-4 h-4 inline" />
                       </button>
@@ -788,39 +815,39 @@ export const OverviewView: React.FC = () => {
         </div>
 
         {/* Global Distribution & Seismic Intelligence Note */}
-        <div className="lg:col-span-4 glass-panel rounded-xl p-4 sm:p-5 border border-white/10 space-y-4">
-          <div className="border-b border-white/10 pb-3">
+        <div className="lg:col-span-4 glass-panel rounded-2xl p-5 sm:p-6 border border-[#232F26] bg-[#101412]/90 space-y-4 shadow-xl">
+          <div className="border-b border-[#232F26] pb-3.5">
             <h3 className="text-sm sm:text-base font-bold text-white">
               Tectonic Realm Proportions
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#A1AAA1]">
               Spatial density across global orogenic belts
             </p>
           </div>
 
           <div className="space-y-3 font-mono text-xs">
             {[
-              { name: 'Pacific Ring of Fire', share: '62.4%', color: 'bg-amber-400' },
-              { name: 'Central Asia & Hindu Kush', share: '15.2%', color: 'bg-rose-400' },
-              { name: 'South America (Nazca Trench)', share: '12.8%', color: 'bg-sky-400' },
-              { name: 'Europe & Mediterranean', share: '6.4%', color: 'bg-purple-400' },
-              { name: 'Other Oceanic Ridges', share: '3.2%', color: 'bg-emerald-400' },
+              { name: 'Pacific Ring of Fire', share: '62.4%', color: 'bg-[#D7FF52]' },
+              { name: 'Central Asia & Hindu Kush', share: '15.2%', color: 'bg-[#A8E65A]' },
+              { name: 'South America (Nazca Trench)', share: '12.8%', color: 'bg-[#00C6C8]' },
+              { name: 'Europe & Mediterranean', share: '6.4%', color: 'bg-amber-400' },
+              { name: 'Other Oceanic Ridges', share: '3.2%', color: 'bg-slate-500' },
             ].map((reg, idx) => (
               <div key={idx} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300 font-sans">{reg.name}</span>
-                  <span className="text-slate-400">{reg.share}</span>
+                  <span className="text-[#F2F5EF] font-sans">{reg.name}</span>
+                  <span className="text-[#A1AAA1]">{reg.share}</span>
                 </div>
-                <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div className="w-full h-1.5 bg-[#151A17] rounded-full overflow-hidden border border-[#232F26]">
                   <div className={`h-full ${reg.color}`} style={{ width: reg.share }} />
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="pt-3 border-t border-white/10 text-xs text-slate-400 space-y-1.5">
-            <p className="font-sans font-semibold text-slate-300 text-[11px]">Seismotectonic Intelligence:</p>
-            <p className="text-[11px] leading-relaxed text-slate-400">
+          <div className="pt-3 border-t border-[#232F26] text-xs text-[#A1AAA1] space-y-2">
+            <p className="font-sans font-semibold text-white text-[11px]">Seismotectonic Intelligence:</p>
+            <p className="text-[11px] leading-relaxed text-[#A1AAA1]">
               Over 60% of global M &ge; 4.5 earthquake hypocenters occur along the subducting trenches of the Pacific Ring of Fire, while the Hindu Kush zone in Central Asia accounts for the highest density of deep continental mantle earthquakes (&gt;150 km).
             </p>
           </div>

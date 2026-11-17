@@ -73,6 +73,130 @@ export async function fetchEvents(params: EventsQuery = {}): Promise<EventsRespo
   return res.json();
 }
 
+let memoryCacheHistoricalEvents: Earthquake[] | null = null;
+
+export interface HistoricalLoadProgress {
+  loaded: number;
+  total: number;
+  percent: number;
+  isComplete: boolean;
+}
+
+export async function fetchAllHistoricalEvents(
+  options: {
+    minMag?: number;
+    startDate?: string;
+    endDate?: string;
+    onProgress?: (p: HistoricalLoadProgress) => void;
+    forceRefresh?: boolean;
+    batchSize?: number;
+  } = {}
+): Promise<Earthquake[]> {
+  const { minMag = 4.5, startDate, endDate, onProgress, forceRefresh = false, batchSize = 1000 } = options;
+
+  // Return cached if default criteria and cache is warm
+  if (!forceRefresh && !startDate && !endDate && minMag === 4.5 && memoryCacheHistoricalEvents && memoryCacheHistoricalEvents.length > 0) {
+    if (onProgress) {
+      onProgress({
+        loaded: memoryCacheHistoricalEvents.length,
+        total: memoryCacheHistoricalEvents.length,
+        percent: 100,
+        isComplete: true,
+      });
+    }
+    return memoryCacheHistoricalEvents;
+  }
+
+  // First page: returns total database count and first 1000 events immediately
+  const firstRes = await fetchEvents({
+    page: 1,
+    pageSize: batchSize,
+    minMag,
+    startDate,
+    endDate,
+    sortBy: 'time',
+    sortDir: 'desc',
+  });
+
+  const total = firstRes.total;
+  const allEvents: Earthquake[] = [...firstRes.items];
+
+  if (onProgress) {
+    onProgress({
+      loaded: allEvents.length,
+      total,
+      percent: total > 0 ? Math.min(100, Math.round((allEvents.length / total) * 100)) : 100,
+      isComplete: allEvents.length >= total,
+    });
+  }
+
+  const totalPages = firstRes.total_pages;
+  if (totalPages > 1) {
+    // Concurrent chunking: 4 pages per batch to maintain low latency without overwhelming connections
+    const concurrency = 4;
+    const remainingPages: number[] = [];
+    for (let p = 2; p <= totalPages; p++) {
+      remainingPages.push(p);
+    }
+
+    for (let i = 0; i < remainingPages.length; i += concurrency) {
+      const chunk = remainingPages.slice(i, i + concurrency);
+      const chunkResults = await Promise.all(
+        chunk.map((p) =>
+          fetchEvents({
+            page: p,
+            pageSize: batchSize,
+            minMag,
+            startDate,
+            endDate,
+            sortBy: 'time',
+            sortDir: 'desc',
+          }).catch((err) => {
+            console.warn(`Failed to fetch historical page ${p}`, err);
+            return { items: [] as Earthquake[], total, page: p, page_size: batchSize, total_pages: totalPages };
+          })
+        )
+      );
+
+      for (const res of chunkResults) {
+        allEvents.push(...res.items);
+      }
+
+      if (onProgress) {
+        onProgress({
+          loaded: allEvents.length,
+          total,
+          percent: total > 0 ? Math.min(100, Math.round((allEvents.length / total) * 100)) : 100,
+          isComplete: allEvents.length >= total,
+        });
+      }
+    }
+  }
+
+  // Deduplicate by ID
+  const seenIds = new Set<number>();
+  const deduplicated: Earthquake[] = [];
+  for (const ev of allEvents) {
+    if (!seenIds.has(ev.id)) {
+      seenIds.add(ev.id);
+      deduplicated.push(ev);
+    }
+  }
+
+  // Sort chronologically ascending for optimal temporal indexing & replay
+  deduplicated.sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  if (!startDate && !endDate && minMag === 4.5) {
+    memoryCacheHistoricalEvents = deduplicated;
+  }
+
+  return deduplicated;
+}
+
+export function clearHistoricalEventsCache(): void {
+  memoryCacheHistoricalEvents = null;
+}
+
 export async function fetchGeoJSON(minMag: number = 4.5, limit: number = 2500, region?: string): Promise<any> {
   const query = new URLSearchParams({ min_mag: minMag.toString(), limit: limit.toString() });
   if (region) query.append('region', region);

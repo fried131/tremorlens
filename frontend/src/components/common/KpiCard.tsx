@@ -7,8 +7,8 @@ interface KpiCardProps {
   subtitle?: string;
   icon?: LucideIcon;
   badge?: string;
-  variant?: 'cyan' | 'blue' | 'amber' | 'red' | 'emerald' | 'gold';
-  badgeVariant?: 'cyan' | 'blue' | 'amber' | 'red' | 'emerald' | 'gold';
+  variant?: 'lime' | 'olive' | 'cyan' | 'blue' | 'amber' | 'red' | 'emerald' | 'gold';
+  badgeVariant?: 'lime' | 'olive' | 'cyan' | 'blue' | 'amber' | 'red' | 'emerald' | 'gold';
   trend?: string;
   loading?: boolean;
 }
@@ -19,14 +19,16 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   subtitle,
   icon: Icon,
   badge,
-  variant,
-  badgeVariant = 'cyan',
+  variant = 'lime',
+  badgeVariant,
   trend,
   loading = false,
 }) => {
-  const chosenVariant = variant || badgeVariant;
+  const chosenVariant = badgeVariant || variant;
 
   const glowColors: Record<string, string> = {
+    lime: 'hover:border-tremor-lime/50 hover:shadow-[0_0_25px_rgba(215,255,82,0.18)]',
+    olive: 'hover:border-[#A8E65A]/50 hover:shadow-[0_0_25px_rgba(168,230,90,0.18)]',
     cyan: 'hover:border-sky-500/40 hover:shadow-[0_0_20px_rgba(56,189,248,0.12)]',
     blue: 'hover:border-blue-500/40 hover:shadow-[0_0_20px_rgba(59,130,246,0.12)]',
     amber: 'hover:border-amber-500/40 hover:shadow-[0_0_20px_rgba(245,158,11,0.15)]',
@@ -36,6 +38,8 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   };
 
   const iconColors: Record<string, string> = {
+    lime: 'text-tremor-lime bg-tremor-lime/10 border-tremor-lime/25',
+    olive: 'text-[#A8E65A] bg-[#A8E65A]/10 border-[#A8E65A]/25',
     cyan: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
     blue: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
     amber: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
@@ -45,6 +49,8 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   };
 
   const badgeColors: Record<string, string> = {
+    lime: 'text-tremor-lime bg-tremor-lime/10 border-tremor-lime/30',
+    olive: 'text-[#A8E65A] bg-[#A8E65A]/10 border-[#A8E65A]/30',
     cyan: 'text-sky-300 bg-sky-950/50 border-sky-500/30',
     blue: 'text-blue-300 bg-blue-950/50 border-blue-500/30',
     amber: 'text-amber-300 bg-amber-950/50 border-amber-500/30',
@@ -55,36 +61,36 @@ export const KpiCard: React.FC<KpiCardProps> = ({
 
   return (
     <div
-      className={`glass-panel rounded-xl p-4 sm:p-5 transition-all duration-300 relative overflow-hidden group border border-white/10 ${
-        glowColors[chosenVariant] || glowColors.cyan
+      className={`glass-panel rounded-xl p-5 sm:p-6 transition-all duration-300 relative overflow-hidden group border border-tremor-border ${
+        glowColors[chosenVariant] || glowColors.lime
       }`}
     >
-      {/* Top subtle metallic bevel highlight */}
-      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+      {/* Top subtle highlight */}
+      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-tremor-lime/30 to-transparent" />
 
-      <div className="flex items-center justify-between mb-2.5">
-        <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400 font-sans">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-semibold uppercase tracking-wider text-tremor-subtle font-sans">
           {title}
         </span>
         {Icon && (
-          <div className={`p-1.5 rounded-lg border ${iconColors[chosenVariant] || iconColors.cyan}`}>
-            <Icon className="w-3.5 h-3.5" />
+          <div className={`p-2 rounded-lg border ${iconColors[chosenVariant] || iconColors.lime} transition-transform group-hover:scale-105`}>
+            <Icon className="w-4 h-4" />
           </div>
         )}
       </div>
 
-      <div className="flex items-baseline space-x-2">
+      <div className="flex items-baseline space-x-2.5">
         {loading ? (
-          <div className="h-8 w-20 bg-slate-800 animate-pulse rounded" />
+          <div className="h-9 w-24 bg-tremor-surface animate-pulse rounded" />
         ) : (
-          <div className="text-xl sm:text-2xl font-black font-mono tracking-tight text-white group-hover:text-amber-300 transition-colors">
+          <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight text-white group-hover:text-tremor-lime transition-colors">
             {typeof value === 'number' ? value.toLocaleString() : value}
           </div>
         )}
         {badge && (
           <span
-            className={`text-[10px] font-mono px-1.5 py-0.5 rounded border font-semibold ${
-              badgeColors[chosenVariant] || badgeColors.cyan
+            className={`text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
+              badgeColors[chosenVariant] || badgeColors.lime
             }`}
           >
             {badge}
@@ -93,9 +99,9 @@ export const KpiCard: React.FC<KpiCardProps> = ({
       </div>
 
       {(subtitle || trend) && (
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+        <div className="mt-3 flex items-center justify-between text-xs text-tremor-subtle font-mono pt-2 border-t border-white/5">
           {subtitle && <span className="truncate">{subtitle}</span>}
-          {trend && <span className="text-emerald-400 font-semibold">{trend}</span>}
+          {trend && <span className="text-tremor-lime font-semibold">{trend}</span>}
         </div>
       )}
     </div>
