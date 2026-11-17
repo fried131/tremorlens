@@ -340,6 +340,48 @@ def get_events(
         count_query = select(func.count()).select_from(query.subquery())
         total_records = session.scalar(count_query) or 0
 
+        # On-demand auto-ingest fallback: if requested window has no records in database, fetch real events from USGS
+        if total_records == 0 and start_date and end_date:
+            try:
+                import urllib.request as u_req_mod
+                import json as u_json_mod
+                min_m = min_mag if min_mag is not None else 4.5
+                s_str = start_date[:10]
+                e_str = end_date[:10]
+                u_url = f"https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime={s_str}&endtime={e_str}&minmagnitude={min_m}&limit=500"
+                u_req = u_req_mod.Request(u_url, headers={"User-Agent": "TremorLens/1.0"})
+                with u_req_mod.urlopen(u_req, timeout=6) as u_resp:
+                    u_data = u_json_mod.loads(u_resp.read().decode())
+                u_feats = u_data.get("features", [])
+                for f in u_feats:
+                    props = f.get("properties", {})
+                    geom = f.get("geometry", {})
+                    coords = geom.get("coordinates", [0, 0, 0])
+                    mag_val = props.get("mag")
+                    t_ms = props.get("time")
+                    if mag_val is None or t_ms is None or len(coords) < 2:
+                        continue
+                    ev = EventClean(
+                        usgs_id=str(f.get("id", ""))[:64],
+                        emsc_id=None,
+                        time=datetime.fromtimestamp(t_ms / 1000.0, tz=timezone.utc),
+                        latitude=float(coords[1]),
+                        longitude=float(coords[0]),
+                        depth=float(coords[2]) if len(coords) > 2 and coords[2] is not None else 10.0,
+                        magnitude=float(mag_val),
+                        source_label="usgs_only",
+                        time_diff_s=None,
+                        dist_km=None,
+                        mag_diff=None,
+                        region=(props.get("place") or "Epicenter")[:64],
+                        is_default_depth=(coords[2] == 10.0 or len(coords) <= 2),
+                    )
+                    session.merge(ev)
+                session.commit()
+                total_records = session.scalar(count_query) or 0
+            except Exception as _e:
+                pass
+
         # Sort
         sort_column = getattr(EventClean, sort_by, EventClean.time)
         if sort_dir.lower() == "asc":

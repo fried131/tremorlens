@@ -100,7 +100,7 @@ export async function fetchFastMapEvents(params: {
 
   if (!forceRefresh && mapEventsCache.has(cacheKey)) {
     const cached = mapEventsCache.get(cacheKey)!;
-    if (Date.now() - cached.timestamp < 180000) {
+    if (cached.items.length > 0 && Date.now() - cached.timestamp < 180000) {
       return { items: cached.items, total: cached.total };
     }
   }
@@ -118,11 +118,16 @@ export async function fetchFastMapEvents(params: {
     sortDir: 'desc',
   });
 
-  mapEventsCache.set(cacheKey, {
-    items: res.items,
-    total: res.total,
-    timestamp: Date.now(),
-  });
+  const items = res.items || [];
+  const total = res.total || 0;
+
+  if (items.length > 0) {
+    mapEventsCache.set(cacheKey, {
+      items,
+      total,
+      timestamp: Date.now(),
+    });
+  }
 
   return { items: res.items, total: res.total };
 }

@@ -96,14 +96,16 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
 
   // If events list changes and not playing, set current index to latest
   useEffect(() => {
-    if (!isPlaying && sortedEvents.length > 0) {
-      setCurrentIndex(sortedEvents.length - 1);
+    if (!isPlaying) {
+      setCurrentIndex(sortedEvents.length > 0 ? sortedEvents.length - 1 : 0);
     }
   }, [sortedEvents.length, isPlaying]);
 
   // Current event timestamp
   const currentEvent = sortedEvents[currentIndex] || sortedEvents[sortedEvents.length - 1] || null;
-  const currentTimestamp = currentEvent?.time ? currentEvent.time.slice(0, 19).replace('T', ' ') + ' UTC' : 'N/A';
+  const currentTimestamp = currentEvent?.time
+    ? currentEvent.time.slice(0, 19).replace('T', ' ') + ' UTC'
+    : (sortedEvents.length === 0 ? 'No events in selected window' : 'N/A');
 
   // High-performance RAF playback loop
   useEffect(() => {
@@ -144,7 +146,10 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
 
   // Notify parent with visible slice and count
   useEffect(() => {
-    if (sortedEvents.length === 0) return;
+    if (sortedEvents.length === 0) {
+      onTimelineUpdate([], '', 0);
+      return;
+    }
     const clampedIndex = Math.min(Math.max(0, currentIndex), sortedEvents.length - 1);
     const visibleCount = clampedIndex + 1;
     const visibleSlice = sortedEvents.slice(0, visibleCount);
@@ -180,7 +185,7 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
     return `${(totalJoules / 1e9).toFixed(2)} Gigajoules`;
   }, [energyPrefixSums, currentIndex, sortedEvents.length]);
 
-  const progressPercent = sortedEvents.length > 0 ? ((currentIndex + 1) / sortedEvents.length) * 100 : 100;
+  const progressPercent = sortedEvents.length > 0 ? ((currentIndex + 1) / sortedEvents.length) * 100 : 0;
 
   // Active range percentages for the 1996 - Today timeline track
   const activeStartPct = dateToPercent(startDate || TIMELINE_MIN_STR);

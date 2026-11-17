@@ -88,11 +88,21 @@ export const GlobalMapView: React.FC = () => {
     loadData();
   }, []);
 
-  // Debounced background fetch for custom selected windows to expand event pool
+  // Smart data fetcher: fetch immediately if no in-memory events match window, otherwise short 200ms debounce
   useEffect(() => {
+    const hasMatchingInMemory = allEvents.some((ev) => {
+      const d = ev.time.slice(0, 10);
+      return d >= startDate && d <= endDate;
+    });
+
+    if (!hasMatchingInMemory) {
+      loadData({ start: startDate, end: endDate });
+      return;
+    }
+
     const timer = setTimeout(() => {
       loadData({ start: startDate, end: endDate });
-    }, 450);
+    }, 200);
     return () => clearTimeout(timer);
   }, [startDate, endDate]);
 
@@ -133,7 +143,7 @@ export const GlobalMapView: React.FC = () => {
     setIsReplaying(true);
   }, []);
 
-  const displayedEvents = isReplaying && timelineEvents.length > 0 ? timelineEvents : filteredEvents;
+  const displayedEvents = isReplaying ? timelineEvents : filteredEvents;
 
   return (
     <div className="space-y-4 h-[calc(100vh-6.5rem)] flex flex-col font-sans">
