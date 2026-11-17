@@ -1274,6 +1274,36 @@ def stop_data_capture(request: Request) -> dict[str, Any]:
     }
 
 
+@app.post("/api/ingest/reset")
+def reset_dataset(request: Request) -> dict[str, Any]:
+    """Reset dataset ingestion session and telemetry (requires operator authentication ronaldo:messi9899)."""
+    if not verify_operator_token(request):
+        raise HTTPException(
+            status_code=401,
+            detail="Operator authentication required (username: ronaldo) to reset dataset.",
+        )
+    state = global_ingest_state
+    with state.lock:
+        state.cancel_requested = True
+        state.is_running = False
+        state.current_phase = "IDLE (Reset)"
+        state.current_window = ""
+        state.progress_pct = 0.0
+        state.records_fetched_usgs = 0
+        state.records_fetched_emsc = 0
+        state.records_loaded_clean = 0
+        state.records_matched = 0
+        state.records_rejected = 0
+        state.logs = []
+
+    state.log("WARN", "OPERATOR RESET", "Dataset ingestion telemetry and capture session reset to baseline by operator.")
+
+    return {
+        "status": "success",
+        "message": "Dataset capture state and session telemetry have been successfully reset to baseline.",
+    }
+
+
 @app.get("/api/ingest/status")
 def get_data_capture_status() -> dict[str, Any]:
     """Get real-time telemetry and logs of data capture process."""

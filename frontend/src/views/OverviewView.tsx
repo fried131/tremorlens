@@ -5,6 +5,7 @@ import {
   Play,
   Square,
   RefreshCw,
+  RotateCcw,
   Calendar,
   Database,
   ArrowUpRight,
@@ -26,6 +27,7 @@ import {
   fetchEvents,
   startDataCapture,
   stopDataCapture,
+  resetDataset,
   fetchDataCaptureStatus,
   getAuthUser,
   clearAuthSession,
@@ -56,10 +58,15 @@ export const OverviewView: React.FC = () => {
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState<boolean>(true);
 
-  // Operator Security Auth State (ronaldo:messi9899)
+  // Operator Security Auth State
   const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [pendingAction, setPendingAction] = useState<'start' | 'stop' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'start' | 'stop' | 'reset' | null>(null);
+
+  // Reset Dataset Two-Step Confirmation State
+  const [isConfirmResetOpen, setIsConfirmResetOpen] = useState<boolean>(false);
+  const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [resetNotification, setResetNotification] = useState<string | null>(null);
 
   useEffect(() => {
     const handleAuthChanged = () => {
@@ -150,8 +157,40 @@ export const OverviewView: React.FC = () => {
     handleStopCapture();
   };
 
+  const triggerReset = () => {
+    setCaptureError(null);
+    setResetNotification(null);
+    if (!currentUser) {
+      setPendingAction('reset');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setIsConfirmResetOpen(true);
+  };
+
+  const handleConfirmReset = async () => {
+    setIsResetting(true);
+    setCaptureError(null);
+    setResetNotification(null);
+    try {
+      const res = await resetDataset();
+      setIsConfirmResetOpen(false);
+      setResetNotification(res.message || 'Dataset ingestion telemetry and capture session reset to baseline.');
+      setIsCapturing(false);
+      await loadOverviewData();
+      const status = await fetchDataCaptureStatus();
+      setCaptureStatus(status);
+    } catch (err: any) {
+      setCaptureError(err?.message || 'Failed to execute dataset reset.');
+      setIsConfirmResetOpen(false);
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   const handleStartCapture = async () => {
     setCaptureError(null);
+    setResetNotification(null);
     setCaptureActionLoading(true);
     try {
       const res = await startDataCapture({
@@ -174,6 +213,7 @@ export const OverviewView: React.FC = () => {
 
   const handleStopCapture = async () => {
     setCaptureError(null);
+    setResetNotification(null);
     setCaptureActionLoading(true);
     try {
       const res = await stopDataCapture();
@@ -199,6 +239,9 @@ export const OverviewView: React.FC = () => {
     } else if (pendingAction === 'stop') {
       setPendingAction(null);
       await handleStopCapture();
+    } else if (pendingAction === 'reset') {
+      setPendingAction(null);
+      setIsConfirmResetOpen(true);
     }
   };
 
@@ -305,15 +348,28 @@ export const OverviewView: React.FC = () => {
             </div>
           </div>
 
-          {/* Quick Refresh Button */}
-          <button
-            onClick={loadOverviewData}
-            className="self-start lg:self-auto px-3.5 py-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors flex items-center space-x-2 text-xs font-mono"
-            title="Refresh metrics from Neon DB"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#D7FF52]' : ''}`} />
-            <span>Sync DB</span>
-          </button>
+          {/* Top Ingestion Actions */}
+          <div className="flex items-center space-x-2 self-start lg:self-auto">
+            <button
+              type="button"
+              disabled={captureActionLoading || isResetting}
+              onClick={triggerReset}
+              className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-500/50 text-rose-300 hover:text-white transition-colors flex items-center space-x-1.5 text-xs font-mono cursor-pointer disabled:opacity-40"
+              title="Protected: Reset active ingestion session & telemetry"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin text-rose-400' : 'text-rose-400'}`} />
+              <span>Reset Dataset</span>
+            </button>
+
+            <button
+              onClick={loadOverviewData}
+              className="px-3.5 py-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors flex items-center space-x-2 text-xs font-mono"
+              title="Refresh metrics from Neon DB"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#D7FF52]' : ''}`} />
+              <span>Sync DB</span>
+            </button>
+          </div>
         </div>
 
         {/* Preset Date Range Buttons */}
@@ -413,7 +469,7 @@ export const OverviewView: React.FC = () => {
             </select>
           </div>
 
-          {/* ACTION BUTTON: START or STOP (OPERATOR GATED) */}
+          {/* ACTION BUTTONS: START / STOP + PROTECTED RESET DATASET */}
           <div className="md:col-span-4 flex items-center gap-2">
             {!isCapturing ? (
               !currentUser ? (
@@ -421,25 +477,25 @@ export const OverviewView: React.FC = () => {
                   type="button"
                   disabled={captureActionLoading}
                   onClick={triggerStart}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
-                  title="Operator password required (ronaldo:messi9899)"
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                  title="Operator authorization required"
                 >
                   <Lock className="w-4 h-4 text-[#090C0B] stroke-[2.5]" />
-                  <span>START CAPTURE (PASSWORD REQUIRED)</span>
+                  <span>START CAPTURE</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled={captureActionLoading}
                   onClick={triggerStart}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] font-bold font-mono text-xs uppercase tracking-wider hover:brightness-105 active:scale-[0.98] transition-all shadow-lg shadow-[#D7FF52]/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
                 >
                   {captureActionLoading ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
                   ) : (
                     <Play className="w-4 h-4 fill-current" />
                   )}
-                  <span>{captureActionLoading ? 'STARTING CAPTURE...' : 'START CAPTURE'}</span>
+                  <span>{captureActionLoading ? 'STARTING...' : 'START CAPTURE'}</span>
                 </button>
               )
             ) : (
@@ -447,16 +503,29 @@ export const OverviewView: React.FC = () => {
                 type="button"
                 disabled={captureActionLoading}
                 onClick={triggerStop}
-                className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-red-600/30 flex items-center justify-center space-x-2 animate-pulse cursor-pointer disabled:opacity-50"
+                className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-red-600/30 flex items-center justify-center space-x-2 animate-pulse cursor-pointer disabled:opacity-50"
               >
                 {captureActionLoading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
                   <Square className="w-4 h-4 fill-current" />
                 )}
-                <span>{captureActionLoading ? 'STOPPING...' : 'STOP CAPTURE (SAVE DATA)'}</span>
+                <span>{captureActionLoading ? 'STOPPING...' : 'STOP CAPTURE'}</span>
               </button>
             )}
+
+            {/* PROTECTED RESET DATASET BUTTON */}
+            <button
+              type="button"
+              disabled={captureActionLoading || isResetting}
+              onClick={triggerReset}
+              className="py-2.5 px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 hover:text-white border border-rose-500/35 hover:border-rose-500/60 font-mono text-xs font-bold tracking-wider flex items-center space-x-1.5 transition-all cursor-pointer disabled:opacity-40 shadow-sm"
+              title="Protected: Reset active capture and telemetry"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin text-rose-400' : 'text-rose-400'}`} />
+              <span className="hidden sm:inline">RESET DATASET</span>
+              <span className="sm:hidden">RESET</span>
+            </button>
           </div>
         </div>
 
@@ -470,6 +539,22 @@ export const OverviewView: React.FC = () => {
             <button
               onClick={() => setCaptureError(null)}
               className="text-[#A1AAA1] hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Reset Success Notification Banner */}
+        {resetNotification && (
+          <div className="my-3 p-3.5 rounded-xl bg-[#D7FF52]/10 border border-[#D7FF52]/30 text-[#D7FF52] text-xs font-mono flex items-center justify-between animate-fadeIn">
+            <div className="flex items-center space-x-2">
+              <CheckCircle2 className="w-4 h-4 text-[#D7FF52] flex-shrink-0" />
+              <span><strong>RESET COMPLETE:</strong> {resetNotification}</span>
+            </div>
+            <button
+              onClick={() => setResetNotification(null)}
+              className="text-[#A1AAA1] hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs cursor-pointer"
             >
               Dismiss
             </button>
@@ -680,19 +765,8 @@ export const OverviewView: React.FC = () => {
 
           <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1 self-start sm:self-auto font-mono text-xs">
             <button
-              onClick={() => setMapMode('globe')}
-              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all ${
-                mapMode === 'globe'
-                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
-                  : 'text-[#A1AAA1] hover:text-white'
-              }`}
-            >
-              <Globe2 className="w-3.5 h-3.5" />
-              <span>3D Globe</span>
-            </button>
-            <button
               onClick={() => setMapMode('map')}
-              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all ${
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
                 mapMode === 'map'
                   ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
                   : 'text-[#A1AAA1] hover:text-white'
@@ -700,6 +774,17 @@ export const OverviewView: React.FC = () => {
             >
               <MapIcon className="w-3.5 h-3.5" />
               <span>2D Map</span>
+            </button>
+            <button
+              onClick={() => setMapMode('globe')}
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
+                mapMode === 'globe'
+                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
+                  : 'text-[#A1AAA1] hover:text-white'
+              }`}
+            >
+              <Globe2 className="w-3.5 h-3.5" />
+              <span>3D Globe</span>
             </button>
           </div>
         </div>
@@ -860,7 +945,7 @@ export const OverviewView: React.FC = () => {
         onClose={() => setSelectedEvent(null)}
       />
 
-      {/* Operator Security Authentication Gate (ronaldo:messi9899) */}
+      {/* Operator Security Authentication Gate */}
       <OperatorAuthModal
         isOpen={isAuthModalOpen}
         onClose={() => {
@@ -868,8 +953,84 @@ export const OverviewView: React.FC = () => {
           setPendingAction(null);
         }}
         onSuccess={handleAuthSuccess}
-        actionTitle={pendingAction === 'stop' ? 'Halt Data Capture' : 'Start Autonomous Data Ingestion'}
+        actionTitle={
+          pendingAction === 'reset'
+            ? 'Reset Dataset & Telemetry'
+            : pendingAction === 'stop'
+            ? 'Halt Data Capture'
+            : 'Start Autonomous Data Ingestion'
+        }
       />
+
+      {/* Two-Step Confirmation Dialog for Reset Dataset */}
+      {isConfirmResetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div
+            className="w-full max-w-md bg-gradient-to-b from-[#181214] to-[#0A0708] border border-rose-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-rose-500 to-transparent" />
+
+            <div className="flex items-start space-x-4 mb-4">
+              <div className="w-11 h-11 rounded-xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-400 shadow-lg shadow-rose-500/20 flex-shrink-0">
+                <AlertTriangle className="w-6 h-6 stroke-[2.2]" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white font-sans flex items-center space-x-2">
+                  <span>Confirm Dataset Reset</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold">
+                    CONFIRMATION REQUIRED
+                  </span>
+                </h3>
+                <p className="text-xs text-rose-200/80 mt-1 font-mono">
+                  Operator verified: <strong className="text-white">{currentUser}</strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#120B0D] border border-rose-500/20 text-xs font-mono text-[#A1AAA1] space-y-2 mb-5">
+              <p className="text-white font-semibold">
+                Are you sure you want to reset the active dataset telemetry and in-progress capture session to baseline?
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-[11px] text-[#A1AAA1]">
+                <li>Halts any active background capture workers</li>
+                <li>Resets live telemetry counters and ingestion logs to zero</li>
+                <li>Safely preserves existing verified database records in Neon</li>
+                <li>Logs operator reset action to internal audit trail</li>
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end space-x-3">
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={() => setIsConfirmResetOpen(false)}
+                className="px-4 py-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] text-[#A1AAA1] hover:text-white border border-[#232F26] text-xs font-mono font-medium transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={handleConfirmReset}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono font-bold tracking-wider transition-all flex items-center space-x-2 shadow-lg shadow-rose-600/30 cursor-pointer disabled:opacity-50"
+              >
+                {isResetting ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Resetting...</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Confirm Reset</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

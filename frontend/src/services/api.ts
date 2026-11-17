@@ -73,6 +73,47 @@ export async function fetchEvents(params: EventsQuery = {}): Promise<EventsRespo
   return res.json();
 }
 
+// Ultra-fast cached map event fetcher for instantaneous 2D and 3D map rendering
+const mapEventsCache = new Map<string, { items: Earthquake[]; total: number; timestamp: number }>();
+
+export async function fetchFastMapEvents(params: {
+  minMag?: number;
+  maxMag?: number;
+  region?: string;
+  sourceLabel?: string;
+  pageSize?: number;
+  forceRefresh?: boolean;
+} = {}): Promise<{ items: Earthquake[]; total: number }> {
+  const { minMag = 4.5, maxMag, region, sourceLabel, pageSize = 1000, forceRefresh = false } = params;
+  const cacheKey = `${minMag}_${maxMag || ''}_${region || ''}_${sourceLabel || ''}_${pageSize}`;
+
+  if (!forceRefresh && mapEventsCache.has(cacheKey)) {
+    const cached = mapEventsCache.get(cacheKey)!;
+    if (Date.now() - cached.timestamp < 180000) {
+      return { items: cached.items, total: cached.total };
+    }
+  }
+
+  const res = await fetchEvents({
+    page: 1,
+    pageSize,
+    minMag,
+    maxMag,
+    region: region === 'all' ? undefined : region,
+    sourceLabel: sourceLabel === 'all' ? undefined : sourceLabel,
+    sortBy: 'time',
+    sortDir: 'desc',
+  });
+
+  mapEventsCache.set(cacheKey, {
+    items: res.items,
+    total: res.total,
+    timestamp: Date.now(),
+  });
+
+  return { items: res.items, total: res.total };
+}
+
 let memoryCacheHistoricalEvents: Earthquake[] | null = null;
 
 export interface HistoricalLoadProgress {
@@ -268,20 +309,12 @@ export async function loginSiteGate(username: string, password: string): Promise
   const normUser = username.trim().toLowerCase();
   const normPass = password.trim();
 
-  try {
-    const res = await fetch(`${API_BASE}/auth/site-gate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: normUser, password: normPass }),
-    });
-    if (res.ok) {
-      unlockSiteAccess();
-      return true;
-    }
-  } catch {}
-
-  // Guaranteed fallback check for bugatti:microchironn0
-  if (normUser === 'bugatti' && normPass === 'microchironn0') {
+  const res = await fetch(`${API_BASE}/auth/site-gate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: normUser, password: normPass }),
+  });
+  if (res.ok) {
     unlockSiteAccess();
     return true;
   }
@@ -324,41 +357,23 @@ function authHeaders(): Record<string, string> {
 }
 
 export async function loginUser(username: string, password: string): Promise<{ username: string; token: string }> {
-  // If backend is unreachable or local, support local credentials verification as primary fallback
   const normalizedUser = username.trim().toLowerCase();
   const normalizedPwd = password.trim();
 
-  try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: normalizedUser, password: normalizedPwd }),
-    });
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: normalizedUser, password: normalizedPwd }),
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      saveAuthSession({ username: data.username, token: data.token });
-      return data;
-    }
-
-    if (res.status === 401) {
-      const err = await res.json().catch(() => ({ detail: 'Invalid credentials. Access denied.' }));
-      throw new Error(err.detail || 'Invalid username or password.');
-    }
-  } catch (err: any) {
-    if (err.message && err.message.includes('Invalid')) {
-      throw err;
-    }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Invalid operator credentials. Access denied.' }));
+    throw new Error(err.detail || 'Invalid operator credentials. Access denied.');
   }
 
-  // Guaranteed fallback authentication check for ronaldo:messi9899
-  if (normalizedUser === 'ronaldo' && normalizedPwd === 'messi9899') {
-    const fallbackToken = 'tlen_auth_ronaldo_messi9899_2026';
-    saveAuthSession({ username: 'ronaldo', token: fallbackToken });
-    return { username: 'ronaldo', token: fallbackToken };
-  }
-
-  throw new Error('Invalid operator credentials. Access denied.');
+  const data = await res.json();
+  saveAuthSession({ username: data.username, token: data.token });
+  return data;
 }
 
 export async function verifyAuth(): Promise<boolean> {
@@ -394,6 +409,18 @@ export async function stopDataCapture(): Promise<{ status: string; message: stri
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
   });
   if (!res.ok) throw new Error('Failed to stop capture');
+  return res.json();
+}
+
+export async function resetDataset(): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/ingest/reset`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to reset dataset' }));
+    throw new Error(err.detail || 'Failed to reset dataset');
+  }
   return res.json();
 }
 

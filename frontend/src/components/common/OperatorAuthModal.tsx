@@ -15,7 +15,7 @@ export const OperatorAuthModal: React.FC<OperatorAuthModalProps> = ({
   onSuccess,
   actionTitle = 'Start Data Capture',
 }) => {
-  const [username, setUsername] = useState('ronaldo');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);

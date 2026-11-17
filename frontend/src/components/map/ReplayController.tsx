@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {
   Play,
   Pause,
@@ -16,7 +16,7 @@ interface ReplayControllerProps {
   events: Earthquake[];
   currentFilteredCount: number;
   totalHistoricalCount: number;
-  onTimelineUpdate: (visibleEvents: Earthquake[], currentDateStr: string) => void;
+  onTimelineUpdate: (visibleEvents: Earthquake[], currentDateStr: string, visibleCount: number) => void;
   isPlaying: boolean;
   onTogglePlay: () => void;
   onReset: () => void;
@@ -45,50 +45,84 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
   onStartDateChange,
   onEndDateChange,
 }) => {
-  // Current playback progress index in the sorted events array
-  const [currentIndex, setCurrentIndex] = useState<number>(events.length > 0 ? events.length - 1 : 0);
+  // 1. Chronologically sort events (oldest -> newest) for true historical progression
+  const sortedEvents = useMemo(() => {
+    return [...events].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+  }, [events]);
+
+  // Current playback progress index (0 = earliest event, sortedEvents.length - 1 = latest event)
+  const [currentIndex, setCurrentIndex] = useState<number>(sortedEvents.length > 0 ? sortedEvents.length - 1 : 0);
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+
+  // Pre-calculate cumulative energy prefix sum for instantaneous O(1) energy lookup
+  const energyPrefixSums = useMemo(() => {
+    const prefix = new Float64Array(sortedEvents.length);
+    let sum = 0;
+    for (let i = 0; i < sortedEvents.length; i++) {
+      sum += Math.pow(10, 1.5 * sortedEvents[i].magnitude + 4.8);
+      prefix[i] = sum;
+    }
+    return prefix;
+  }, [sortedEvents]);
 
   // If events list changes and not playing, set current index to latest
   useEffect(() => {
-    if (!isPlaying && events.length > 0) {
-      setCurrentIndex(events.length - 1);
+    if (!isPlaying && sortedEvents.length > 0) {
+      setCurrentIndex(sortedEvents.length - 1);
     }
-  }, [events.length, isPlaying]);
+  }, [sortedEvents.length, isPlaying]);
 
   // Current event timestamp
-  const currentEvent = events[currentIndex] || events[events.length - 1] || null;
-  const currentTimestamp = currentEvent?.time ? currentEvent.time.slice(0, 19).replace('T', ' ') : 'N/A';
+  const currentEvent = sortedEvents[currentIndex] || sortedEvents[sortedEvents.length - 1] || null;
+  const currentTimestamp = currentEvent?.time ? currentEvent.time.slice(0, 19).replace('T', ' ') + ' UTC' : 'N/A';
 
-  // Playback timer loop
+  // High-performance RAF playback loop
   useEffect(() => {
-    if (!isPlaying || events.length === 0) return;
+    if (!isPlaying || sortedEvents.length === 0) return;
 
-    // Step calculation: higher speed steps multiple events per tick for smooth 60fps playback
-    const stepSize = Math.max(1, Math.floor(playbackSpeed / 4));
-    const intervalMs = Math.max(30, Math.floor(150 / Math.min(playbackSpeed, 20)));
+    let animId: number;
+    let lastTime = performance.now();
+    let accumulatedFraction = 0;
 
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => {
-        const next = prev + stepSize;
-        if (next >= events.length) {
-          onTogglePlay(); // Reached end
-          return events.length - 1;
+    const tick = (now: number) => {
+      const deltaSec = (now - lastTime) / 1000;
+      lastTime = now;
+
+      // Base rate: 10 events per second at 1x speed
+      const eventsPerSec = 8 * playbackSpeed;
+      accumulatedFraction += deltaSec * eventsPerSec;
+
+      if (accumulatedFraction >= 1) {
+        const step = Math.floor(accumulatedFraction);
+        accumulatedFraction -= step;
+
+        const next = currentIndexRef.current + step;
+        if (next >= sortedEvents.length - 1) {
+          setCurrentIndex(sortedEvents.length - 1);
+          onTogglePlay();
+          return;
+        } else {
+          setCurrentIndex(next);
         }
-        return next;
-      });
-    }, intervalMs);
+      }
 
-    return () => clearInterval(interval);
-  }, [isPlaying, playbackSpeed, events.length, onTogglePlay]);
+      animId = requestAnimationFrame(tick);
+    };
 
-  // Notify parent of timeline update
+    animId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animId);
+  }, [isPlaying, playbackSpeed, sortedEvents.length, onTogglePlay]);
+
+  // Notify parent with visible slice and count
   useEffect(() => {
-    if (events.length === 0) return;
-    const clampedIndex = Math.min(Math.max(0, currentIndex), events.length - 1);
-    const visibleEvents = events.slice(0, clampedIndex + 1);
-    const dateStr = events[clampedIndex]?.time || '';
-    onTimelineUpdate(visibleEvents, dateStr);
-  }, [currentIndex, events, onTimelineUpdate]);
+    if (sortedEvents.length === 0) return;
+    const clampedIndex = Math.min(Math.max(0, currentIndex), sortedEvents.length - 1);
+    const visibleCount = clampedIndex + 1;
+    const visibleSlice = sortedEvents.slice(0, visibleCount);
+    const dateStr = sortedEvents[clampedIndex]?.time || '';
+    onTimelineUpdate(visibleSlice, dateStr, visibleCount);
+  }, [currentIndex, sortedEvents, onTimelineUpdate]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const idx = Number(e.target.value);
@@ -96,11 +130,11 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
   };
 
   const handleStepForward = () => {
-    setCurrentIndex((prev) => Math.min(events.length - 1, prev + Math.max(10, Math.floor(events.length * 0.05))));
+    setCurrentIndex((prev) => Math.min(sortedEvents.length - 1, prev + Math.max(5, Math.floor(sortedEvents.length * 0.05))));
   };
 
   const handleStepBackward = () => {
-    setCurrentIndex((prev) => Math.max(0, prev - Math.max(10, Math.floor(events.length * 0.05))));
+    setCurrentIndex((prev) => Math.max(0, prev - Math.max(5, Math.floor(sortedEvents.length * 0.05))));
   };
 
   const handleResetReplay = () => {
@@ -108,166 +142,147 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
     onReset();
   };
 
-  // Approximate seismic energy released so far: E = 10^(1.5 * M + 4.8) Joules
-  const approximateEnergyReleased = React.useMemo(() => {
-    if (events.length === 0) return '0 J';
-    const subset = events.slice(0, currentIndex + 1);
-    let totalJoules = 0;
-    for (let i = 0; i < subset.length; i++) {
-      const m = subset[i].magnitude;
-      totalJoules += Math.pow(10, 1.5 * m + 4.8);
-    }
-    if (totalJoules > 1e18) return `${(totalJoules / 1e18).toFixed(1)} Exajoules`;
-    if (totalJoules > 1e15) return `${(totalJoules / 1e15).toFixed(1)} Petajoules`;
-    if (totalJoules > 1e12) return `${(totalJoules / 1e12).toFixed(1)} Terajoules`;
-    return `${(totalJoules / 1e9).toFixed(1)} Gigajoules`;
-  }, [events, currentIndex]);
+  // Instantaneous O(1) energy formatted string
+  const formattedEnergy = useMemo(() => {
+    if (sortedEvents.length === 0 || currentIndex < 0) return '0 Joules';
+    const totalJoules = energyPrefixSums[currentIndex] || 0;
+    if (totalJoules > 1e18) return `${(totalJoules / 1e18).toFixed(2)} Exajoules`;
+    if (totalJoules > 1e15) return `${(totalJoules / 1e15).toFixed(2)} Petajoules`;
+    if (totalJoules > 1e12) return `${(totalJoules / 1e12).toFixed(2)} Terajoules`;
+    return `${(totalJoules / 1e9).toFixed(2)} Gigajoules`;
+  }, [energyPrefixSums, currentIndex, sortedEvents.length]);
+
+  const progressPercent = sortedEvents.length > 0 ? ((currentIndex + 1) / sortedEvents.length) * 100 : 100;
 
   return (
-    <div className="glass-panel p-4 rounded-xl border border-tremor-border bg-gradient-to-b from-[#101412]/95 to-[#090C0B]/98 text-xs font-mono space-y-3">
+    <div className="glass-panel p-4 rounded-2xl border border-[#232F26] bg-[#101412]/95 text-xs font-mono space-y-3.5 shadow-2xl">
       {/* Top Bar: Playback Date, Current Event Metrics, and Energy Release */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2.5 border-b border-white/5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#232F26]">
         <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2 text-tremor-lime">
+          <div className="flex items-center space-x-2 text-[#D7FF52]">
             <Clock className="w-4 h-4 animate-pulse" />
             <span className="font-bold tracking-wider">HISTORICAL REPLAY</span>
           </div>
-          <div className="h-4 w-[1px] bg-white/10 hidden sm:block" />
-          <div className="flex items-center space-x-1.5 text-white">
-            <span className="text-tremor-subtle">Replay UTC:</span>
-            <span className="font-bold text-tremor-lime bg-tremor-surface px-2 py-0.5 rounded border border-tremor-border">
+          <div className="h-4 w-[1px] bg-[#232F26] hidden sm:block" />
+          <div className="flex items-center space-x-2 text-white">
+            <span className="text-[#A1AAA1]">Event Timestamp:</span>
+            <span className="font-bold text-[#D7FF52] bg-[#151A17] px-2.5 py-1 rounded-lg border border-[#232F26]">
               {currentTimestamp}
             </span>
           </div>
         </div>
 
-        {/* Dynamic Event & Energy Counters */}
-        <div className="flex flex-wrap items-center gap-3 text-[11px]">
-          <div>
-            <span className="text-tremor-subtle">Events In Frame: </span>
-            <span className="text-white font-bold">{(currentIndex + 1).toLocaleString()}</span>
-            <span className="text-tremor-muted"> / {events.length.toLocaleString()}</span>
+        {/* Live Replay Energy Accumulation Counter */}
+        <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-1.5 text-[#F2F5EF]">
+            <Zap className="w-3.5 h-3.5 text-[#D7FF52]" />
+            <span className="text-[#A1AAA1]">Cumulative Energy:</span>
+            <span className="font-bold text-[#D7FF52]">{formattedEnergy}</span>
           </div>
-          <div className="h-3 w-[1px] bg-white/10 hidden md:block" />
-          <div className="hidden md:flex items-center space-x-1 text-tremor-subtle">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>Energy: </span>
-            <span className="text-white font-medium">{approximateEnergyReleased}</span>
+
+          <div className="text-[#A1AAA1]">
+            <span>Events: </span>
+            <span className="text-white font-bold">{Math.min(currentIndex + 1, sortedEvents.length)}</span>
+            <span> / {sortedEvents.length}</span>
           </div>
         </div>
       </div>
 
-      {/* Main Scrubber Slider */}
-      <div className="space-y-1">
-        <div className="relative flex items-center">
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, events.length - 1)}
-            value={currentIndex}
-            onChange={handleSliderChange}
-            className="w-full h-2 bg-tremor-surface rounded-lg appearance-none cursor-pointer accent-tremor-lime focus:outline-none"
-          />
-        </div>
-        <div className="flex justify-between text-[10px] text-tremor-muted font-mono pt-0.5">
-          <span>{events[0]?.time ? events[0].time.slice(0, 10) : startDate}</span>
-          <span className="text-tremor-lime font-bold">
-            {Math.round(((currentIndex + 1) / Math.max(1, events.length)) * 100)}% Timeline
+      {/* Middle Bar: Interactive Time Scrubber Slider */}
+      <div className="space-y-1.5">
+        <div className="flex justify-between text-[11px] text-[#A1AAA1]">
+          <span>{sortedEvents[0]?.time?.slice(0, 10) || startDate} (Earliest)</span>
+          <span className="text-[#D7FF52] font-bold">
+            {progressPercent.toFixed(1)}% of Catalog Replayed
           </span>
-          <span>{events[events.length - 1]?.time ? events[events.length - 1].time.slice(0, 10) : endDate}</span>
+          <span>{sortedEvents[sortedEvents.length - 1]?.time?.slice(0, 10) || endDate} (Latest)</span>
         </div>
+
+        <input
+          type="range"
+          min={0}
+          max={Math.max(0, sortedEvents.length - 1)}
+          value={currentIndex}
+          onChange={handleSliderChange}
+          className="w-full h-2 bg-[#151A17] rounded-lg appearance-none cursor-pointer accent-[#D7FF52] border border-[#232F26]"
+        />
       </div>
 
-      {/* Control Buttons & Speed Selector */}
+      {/* Bottom Transport Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        {/* Playback Transport Buttons */}
+        {/* Playback Action Buttons */}
         <div className="flex items-center space-x-2">
+          {/* Reset / Rewind to Start */}
           <button
             type="button"
             onClick={handleResetReplay}
-            className="p-2 rounded-lg bg-tremor-surface hover:bg-white/10 text-tremor-subtle hover:text-white border border-tremor-border transition-colors cursor-pointer"
-            title="Reset to beginning"
+            className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-white transition-all cursor-pointer"
+            title="Reset to Earliest Recorded Event"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
+
+          {/* Step Backward */}
           <button
             type="button"
             onClick={handleStepBackward}
-            className="p-2 rounded-lg bg-tremor-surface hover:bg-white/10 text-tremor-subtle hover:text-white border border-tremor-border transition-colors cursor-pointer"
-            title="Step backward (5%)"
+            className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-white transition-all cursor-pointer"
+            title="Step Backward (5%)"
           >
             <Rewind className="w-3.5 h-3.5" />
           </button>
+
+          {/* PLAY / PAUSE BUTTON */}
           <button
             type="button"
             onClick={onTogglePlay}
-            className={`px-4 py-2 rounded-lg font-bold uppercase tracking-wider text-xs flex items-center space-x-2 transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-xl font-bold flex items-center space-x-2 transition-all cursor-pointer ${
               isPlaying
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-lg shadow-rose-500/10'
-                : 'bg-gradient-to-r from-tremor-lime to-tremor-green text-slate-950 shadow-md shadow-tremor-lime/20 hover:brightness-110'
+                ? 'bg-amber-400 hover:bg-amber-300 text-[#090C0B] shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                : 'bg-[#D7FF52] hover:bg-[#E5FF7F] text-[#090C0B] shadow-[0_0_15px_rgba(215,255,82,0.3)]'
             }`}
           >
             {isPlaying ? (
               <>
-                <Pause className="w-3.5 h-3.5 fill-current" />
-                <span>Pause</span>
+                <Pause className="w-4 h-4 fill-current" />
+                <span>PAUSE</span>
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Play Replay</span>
+                <Play className="w-4 h-4 fill-current" />
+                <span>PLAY REPLAY</span>
               </>
             )}
           </button>
+
+          {/* Step Forward */}
           <button
             type="button"
             onClick={handleStepForward}
-            className="p-2 rounded-lg bg-tremor-surface hover:bg-white/10 text-tremor-subtle hover:text-white border border-tremor-border transition-colors cursor-pointer"
-            title="Step forward (5%)"
+            className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-white transition-all cursor-pointer"
+            title="Step Forward (5%)"
           >
             <FastForward className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Playback Speed Segmented Buttons */}
-        <div className="flex items-center space-x-1 bg-tremor-surface p-1 rounded-lg border border-tremor-border overflow-x-auto">
-          <span className="text-[10px] text-tremor-muted uppercase px-1.5 hidden lg:inline">Speed:</span>
-          {SPEED_OPTIONS.map((spd) => (
+        {/* Speed Controls Selector */}
+        <div className="flex items-center space-x-1 bg-[#151A17] p-1 rounded-xl border border-[#232F26]">
+          <span className="text-[#A1AAA1] text-[10px] uppercase px-2">Speed:</span>
+          {SPEED_OPTIONS.map((speed) => (
             <button
-              key={spd}
+              key={speed}
               type="button"
-              onClick={() => onChangeSpeed(spd)}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                playbackSpeed === spd
-                  ? 'bg-tremor-lime text-slate-950 font-bold'
-                  : 'text-tremor-subtle hover:text-white'
+              onClick={() => onChangeSpeed(speed)}
+              className={`px-2 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+                playbackSpeed === speed
+                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
+                  : 'text-[#A1AAA1] hover:text-white'
               }`}
             >
-              {spd}x
+              {speed}x
             </button>
           ))}
-        </div>
-
-        {/* Date Window Bounds Inputs */}
-        <div className="flex items-center space-x-2 text-[11px]">
-          <div className="flex items-center space-x-1.5 bg-tremor-surface px-2 py-1 rounded border border-tremor-border">
-            <span className="text-tremor-muted">From:</span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => onStartDateChange(e.target.value)}
-              className="bg-transparent text-white focus:outline-none w-28 text-[11px]"
-            />
-          </div>
-          <div className="flex items-center space-x-1.5 bg-tremor-surface px-2 py-1 rounded border border-tremor-border">
-            <span className="text-tremor-muted">To:</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => onEndDateChange(e.target.value)}
-              className="bg-transparent text-white focus:outline-none w-28 text-[11px]"
-            />
-          </div>
         </div>
       </div>
     </div>

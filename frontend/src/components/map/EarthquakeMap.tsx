@@ -39,6 +39,47 @@ const REGIONAL_PRESETS: Array<{
   { name: 'Tonga & Kermadec Trench', center: [-23.0, -176.0], zoom: 5, description: 'Deep Mantle Wadati-Benioff Zone' },
 ];
 
+function renderPopupHtml(ev: Earthquake): string {
+  return `
+    <div class="p-3 font-sans min-w-[220px]">
+      <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-white/10">
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold ${
+          ev.magnitude >= 7.0
+            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+            : ev.magnitude >= 5.5
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+            : 'bg-tremor-lime/20 text-tremor-lime border border-tremor-lime/30'
+        }">
+          M ${ev.magnitude.toFixed(1)}
+        </span>
+        <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-tremor-surface text-tremor-lime border border-tremor-border">
+          ${ev.source_label === 'both' ? 'RECONCILED' : ev.source_label.toUpperCase()}
+        </span>
+      </div>
+      <div class="text-xs font-semibold text-white mb-1.5 leading-snug">
+        ${ev.region || 'Unspecified Epicenter'}
+      </div>
+      <div class="space-y-1 text-[11px] font-mono text-tremor-subtle">
+        <div class="flex justify-between">
+          <span>Depth:</span>
+          <span class="text-white">${ev.depth.toFixed(1)} km ${ev.is_default_depth ? '<span class="text-amber-400">(Nominal)</span>' : ''}</span>
+        </div>
+        <div class="flex justify-between">
+          <span>Coordinates:</span>
+          <span class="text-white">${ev.latitude.toFixed(2)}°, ${ev.longitude.toFixed(2)}°</span>
+        </div>
+        <div class="flex justify-between">
+          <span>UTC Time:</span>
+          <span class="text-white">${ev.time ? ev.time.replace('T', ' ').slice(0, 19) : 'N/A'}</span>
+        </div>
+      </div>
+      <div class="mt-2.5 pt-2 border-t border-white/10 text-right">
+        <span class="text-[10px] font-mono text-tremor-lime hover:underline cursor-pointer">Click marker to inspect →</span>
+      </div>
+    </div>
+  `;
+}
+
 export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
   events,
   onSelectEvent,
@@ -151,46 +192,8 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         fillOpacity: isSelected ? 0.95 : 0.82,
       });
 
-      const popupHtml = `
-        <div class="p-3 font-sans min-w-[220px]">
-          <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-white/10">
-            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold ${
-              ev.magnitude >= 7.0
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                : ev.magnitude >= 5.5
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                : 'bg-tremor-lime/20 text-tremor-lime border border-tremor-lime/30'
-            }">
-              M ${ev.magnitude.toFixed(1)}
-            </span>
-            <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-tremor-surface text-tremor-lime border border-tremor-border">
-              ${ev.source_label === 'both' ? 'RECONCILED' : ev.source_label.toUpperCase()}
-            </span>
-          </div>
-          <div class="text-xs font-semibold text-white mb-1.5 leading-snug">
-            ${ev.region || 'Unspecified Epicenter'}
-          </div>
-          <div class="space-y-1 text-[11px] font-mono text-tremor-subtle">
-            <div class="flex justify-between">
-              <span>Depth:</span>
-              <span class="text-white">${ev.depth.toFixed(1)} km ${ev.is_default_depth ? '<span class="text-amber-400">(Nominal)</span>' : ''}</span>
-            </div>
-            <div class="flex justify-between">
-              <span>Coordinates:</span>
-              <span class="text-white">${ev.latitude.toFixed(2)}°, ${ev.longitude.toFixed(2)}°</span>
-            </div>
-            <div class="flex justify-between">
-              <span>UTC Time:</span>
-              <span class="text-white">${ev.time ? ev.time.replace('T', ' ').slice(0, 19) : 'N/A'}</span>
-            </div>
-          </div>
-          <div class="mt-2.5 pt-2 border-t border-white/10 text-right">
-            <span class="text-[10px] font-mono text-tremor-lime hover:underline cursor-pointer">Click marker to inspect →</span>
-          </div>
-        </div>
-      `;
-
-      marker.bindPopup(popupHtml, { closeButton: false });
+      // Lazy popup evaluation on click - avoids thousands of DOM string allocations on high-frequency replay
+      marker.bindPopup(() => renderPopupHtml(ev), { closeButton: false });
       marker.on('click', () => onSelectEvent(ev));
       marker.addTo(markersGroup);
     });

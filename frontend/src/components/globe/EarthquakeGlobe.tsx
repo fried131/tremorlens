@@ -24,6 +24,7 @@ interface EarthquakeGlobeProps {
   selectedEvent: Earthquake | null;
   className?: string;
   autoRotateDefault?: boolean;
+  visibleCount?: number;
 }
 
 // Convert geographic coordinates (lat, lon) to exact Cartesian coordinates on sphere
@@ -45,6 +46,7 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   selectedEvent,
   className = '',
   autoRotateDefault = false,
+  visibleCount,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -473,6 +475,9 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+    if (typeof visibleCount === 'number' && visibleCount >= 0) {
+      geometry.setDrawRange(0, visibleCount);
+    }
 
     // Custom high-definition circular radial gradient sprite
     const spriteCanvas = document.createElement('canvas');
@@ -504,6 +509,17 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
     globeGroup.add(pointsMesh);
     pointsMeshRef.current = pointsMesh;
   }, [events, viewMode]);
+
+  // High-performance dynamic draw range update for instant zero-allocation replay
+  useEffect(() => {
+    if (pointsMeshRef.current && pointsMeshRef.current.geometry) {
+      if (typeof visibleCount === 'number' && visibleCount >= 0) {
+        pointsMeshRef.current.geometry.setDrawRange(0, visibleCount);
+      } else {
+        pointsMeshRef.current.geometry.setDrawRange(0, Infinity);
+      }
+    }
+  }, [visibleCount]);
 
   // Selected Event Visual Marker
   useEffect(() => {
@@ -604,7 +620,9 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       const intersects = raycaster.intersectObject(pointsMeshRef.current);
       if (intersects.length > 0 && intersects[0].index !== undefined) {
         const evIndex = intersects[0].index;
-        if (events[evIndex]) {
+        if (typeof visibleCount === 'number' && evIndex >= visibleCount) {
+          // Beyond current historical replay horizon
+        } else if (events[evIndex]) {
           setHoveredEvent(events[evIndex]);
           setHoverPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top });
           if (containerRef.current) containerRef.current.style.cursor = 'pointer';

@@ -15,7 +15,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { Earthquake } from '../types';
-import { fetchAllHistoricalEvents, HistoricalLoadProgress, clearHistoricalEventsCache } from '../services/api';
+import { fetchFastMapEvents } from '../services/api';
 import { EarthquakeGlobe } from '../components/globe/EarthquakeGlobe';
 import { EarthquakeMap } from '../components/map/EarthquakeMap';
 import { ReplayController } from '../components/map/ReplayController';
@@ -26,15 +26,15 @@ type ViewMode = 'map' | 'globe' | 'split';
 type DepthCategory = 'all' | 'shallow' | 'intermediate' | 'deep';
 
 export const GlobalMapView: React.FC = () => {
-  // All historical events loaded into memory
   const [allEvents, setAllEvents] = useState<Earthquake[]>([]);
-  // Events currently visible based on replay timeline (or all filtered if replay idle)
   const [timelineEvents, setTimelineEvents] = useState<Earthquake[]>([]);
+  const [visibleCount, setVisibleCount] = useState<number | undefined>(undefined);
+  const [isReplaying, setIsReplaying] = useState<boolean>(false);
   const [selectedEvent, setSelectedEvent] = useState<Earthquake | null>(null);
   const [loading, setLoading] = useState(true);
-  const [progress, setProgress] = useState<HistoricalLoadProgress | null>(null);
+  const [totalDatabaseCount, setTotalDatabaseCount] = useState<number>(15631);
 
-  // View Mode: 2D Map, 3D Globe, or Split (2D Map by default)
+  // View Mode: 2D Map by default, with 3D Globe and Split view options
   const [viewMode, setViewMode] = useState<ViewMode>('map');
 
   // Filters
@@ -50,30 +50,25 @@ export const GlobalMapView: React.FC = () => {
   const [startDate, setStartDate] = useState<string>('2000-01-01');
   const [endDate, setEndDate] = useState<string>('2026-12-31');
 
-  // Fetch all historical data from backend
+  // Fast single-request data loader with memory caching
   const loadData = useCallback(async (forceRefresh = false) => {
     setLoading(true);
-    if (forceRefresh) {
-      clearHistoricalEventsCache();
-    }
     try {
-      const data = await fetchAllHistoricalEvents({
-        onProgress: (prog: HistoricalLoadProgress) => {
-          setProgress(prog);
-        },
+      const res = await fetchFastMapEvents({
+        pageSize: 1000,
+        minMag: 4.5,
         forceRefresh,
       });
-      setAllEvents(data);
+      setAllEvents(res.items);
+      setTotalDatabaseCount(res.total);
 
-      // Auto-detect earliest and latest dates from actual dataset
-      if (data.length > 0) {
-        const earliest = data[0].time.slice(0, 10);
-        const latest = data[data.length - 1].time.slice(0, 10);
-        setStartDate(earliest);
-        setEndDate(latest);
+      if (res.items.length > 0) {
+        const sorted = [...res.items].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+        setStartDate(sorted[0].time.slice(0, 10));
+        setEndDate(sorted[sorted.length - 1].time.slice(0, 10));
       }
     } catch (err) {
-      console.error('Failed to stream historical earthquakes', err);
+      console.error('Failed to load map events', err);
     } finally {
       setLoading(false);
     }
@@ -83,18 +78,14 @@ export const GlobalMapView: React.FC = () => {
     loadData();
   }, [loadData]);
 
-  // Apply static filters (Magnitude, Depth, Region, Source, Date Range)
+  // Apply filters
   const filteredEvents = useMemo(() => {
     if (!allEvents.length) return [];
 
     return allEvents.filter((ev) => {
-      // Magnitude
       if (ev.magnitude < minMag || ev.magnitude > maxMag) return false;
-
-      // Source
       if (selectedSource !== 'all' && ev.source_label !== selectedSource) return false;
 
-      // Region
       if (selectedRegion !== 'all') {
         const regStr = (ev.region || '').toLowerCase();
         if (selectedRegion === 'hindu_kush' && !regStr.includes('hindu kush') && !regStr.includes('pakistan') && !regStr.includes('afghanistan')) {
@@ -105,12 +96,10 @@ export const GlobalMapView: React.FC = () => {
         }
       }
 
-      // Depth
       if (depthFilter === 'shallow' && ev.depth > 70) return false;
       if (depthFilter === 'intermediate' && (ev.depth <= 70 || ev.depth > 300)) return false;
       if (depthFilter === 'deep' && ev.depth <= 300) return false;
 
-      // Date Range
       const evDate = ev.time.slice(0, 10);
       if (startDate && evDate < startDate) return false;
       if (endDate && evDate > endDate) return false;
@@ -120,29 +109,29 @@ export const GlobalMapView: React.FC = () => {
   }, [allEvents, minMag, maxMag, depthFilter, selectedSource, selectedRegion, startDate, endDate]);
 
   // Replay timeline callback
-  const handleTimelineUpdate = useCallback((visible: Earthquake[]) => {
+  const handleTimelineUpdate = useCallback((visible: Earthquake[], _dateStr: string, count: number) => {
     setTimelineEvents(visible);
+    setVisibleCount(count);
+    setIsReplaying(true);
   }, []);
 
-  // Events actually displayed on map/globe:
-  // If user is playing or has scrubbed the timeline, show timelineEvents; otherwise show filteredEvents
-  const displayedEvents = timelineEvents.length > 0 ? timelineEvents : filteredEvents;
+  const displayedEvents = isReplaying && timelineEvents.length > 0 ? timelineEvents : filteredEvents;
 
   return (
     <div className="space-y-4 h-[calc(100vh-6.5rem)] flex flex-col font-sans">
       {/* Top Header & Mode Toggle Bar */}
-      <div className="glass-panel p-4 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs border border-[#232F26] bg-[#101412]/90">
-        {/* Left: View Mode Switcher */}
+      <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs border border-[#232F26] bg-[#101412]/95 shadow-xl">
+        {/* Left: View Mode Switcher (2D Map / 3D Globe / Split) */}
         <div className="flex items-center space-x-3">
           <div className="flex items-center space-x-2 text-[#D7FF52] font-mono font-bold tracking-wider">
             <Globe2 className="w-4 h-4" />
-            <span className="hidden sm:inline">SYNCHRONIZED VISUALIZATION</span>
+            <span className="hidden sm:inline">VIEW MODE:</span>
           </div>
 
-          <div className="bg-[#151A17] p-1 rounded-lg border border-[#232F26] flex items-center space-x-1">
+          <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1">
             <button
               onClick={() => setViewMode('map')}
-              className={`px-3 py-1.5 rounded-md flex items-center space-x-1.5 transition-all text-xs font-mono font-semibold ${
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all text-xs font-mono font-semibold cursor-pointer ${
                 viewMode === 'map'
                   ? 'bg-[#D7FF52] text-[#090C0B] shadow-[0_0_12px_rgba(215,255,82,0.3)]'
                   : 'text-[#A1AAA1] hover:text-white'
@@ -154,7 +143,7 @@ export const GlobalMapView: React.FC = () => {
 
             <button
               onClick={() => setViewMode('globe')}
-              className={`px-3 py-1.5 rounded-md flex items-center space-x-1.5 transition-all text-xs font-mono font-semibold ${
+              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all text-xs font-mono font-semibold cursor-pointer ${
                 viewMode === 'globe'
                   ? 'bg-[#D7FF52] text-[#090C0B] shadow-[0_0_12px_rgba(215,255,82,0.3)]'
                   : 'text-[#A1AAA1] hover:text-white'
@@ -166,7 +155,7 @@ export const GlobalMapView: React.FC = () => {
 
             <button
               onClick={() => setViewMode('split')}
-              className={`hidden md:flex px-3 py-1.5 rounded-md items-center space-x-1.5 transition-all text-xs font-mono font-semibold ${
+              className={`hidden md:flex px-3 py-1.5 rounded-lg items-center space-x-1.5 transition-all text-xs font-mono font-semibold cursor-pointer ${
                 viewMode === 'split'
                   ? 'bg-[#D7FF52] text-[#090C0B] shadow-[0_0_12px_rgba(215,255,82,0.3)]'
                   : 'text-[#A1AAA1] hover:text-white'
@@ -181,7 +170,7 @@ export const GlobalMapView: React.FC = () => {
         {/* Filters Controls */}
         <div className="flex flex-wrap items-center gap-2.5 font-mono">
           {/* Min Mag Slider */}
-          <div className="flex items-center space-x-2 bg-[#151A17] px-3 py-1.5 rounded-lg border border-[#232F26]">
+          <div className="flex items-center space-x-2 bg-[#151A17] px-3 py-1.5 rounded-xl border border-[#232F26]">
             <span className="text-[#A1AAA1] text-[11px]">Min Mag:</span>
             <input
               type="range"
@@ -196,12 +185,12 @@ export const GlobalMapView: React.FC = () => {
           </div>
 
           {/* Depth Filter */}
-          <div className="flex items-center space-x-1 bg-[#151A17] px-2 py-1 rounded-lg border border-[#232F26]">
+          <div className="flex items-center space-x-1 bg-[#151A17] px-2 py-1 rounded-xl border border-[#232F26]">
             {(['all', 'shallow', 'intermediate', 'deep'] as const).map((d) => (
               <button
                 key={d}
                 onClick={() => setDepthFilter(d)}
-                className={`px-2 py-1 rounded capitalize transition-colors text-[11px] ${
+                className={`px-2 py-1 rounded-lg capitalize transition-colors text-[11px] cursor-pointer ${
                   depthFilter === d
                     ? 'bg-[#D7FF52]/20 text-[#D7FF52] font-bold border border-[#D7FF52]/40'
                     : 'text-[#A1AAA1] hover:text-white'
@@ -216,7 +205,7 @@ export const GlobalMapView: React.FC = () => {
           <select
             value={selectedSource}
             onChange={(e) => setSelectedSource(e.target.value)}
-            className="bg-[#151A17] border border-[#232F26] rounded-lg px-2.5 py-1.5 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] text-[11px]"
+            className="bg-[#151A17] border border-[#232F26] rounded-xl px-2.5 py-1.5 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] text-[11px] cursor-pointer"
           >
             <option value="all">All Sources</option>
             <option value="both">Reconciled (Both)</option>
@@ -228,7 +217,7 @@ export const GlobalMapView: React.FC = () => {
           <select
             value={selectedRegion}
             onChange={(e) => setSelectedRegion(e.target.value)}
-            className="bg-[#151A17] border border-[#232F26] rounded-lg px-2.5 py-1.5 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] text-[11px]"
+            className="bg-[#151A17] border border-[#232F26] rounded-xl px-2.5 py-1.5 text-[#F2F5EF] focus:outline-none focus:border-[#D7FF52] text-[11px] cursor-pointer"
           >
             <option value="all">Global (All Regions)</option>
             <option value="hindu_kush">Pakistan / Hindu Kush</option>
@@ -239,54 +228,36 @@ export const GlobalMapView: React.FC = () => {
         {/* Right Info & Refresh */}
         <div className="flex items-center space-x-3">
           <Badge variant="lime">
-            {displayedEvents.length.toLocaleString()} / {allEvents.length.toLocaleString()} EVENTS
+            {displayedEvents.length.toLocaleString()} / {totalDatabaseCount.toLocaleString()} EVENTS
           </Badge>
           <button
             onClick={() => loadData(true)}
-            className="p-1.5 rounded-lg bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors"
-            title="Reload catalogue from Neon DB"
+            className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors cursor-pointer"
+            title="Fast refresh catalogue from Neon DB"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#D7FF52]' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* Progress Notification Bar during streaming */}
-      {loading && progress && (
-        <div className="glass-panel p-2.5 px-4 rounded-xl border border-[#D7FF52]/30 bg-[#101412] flex items-center justify-between text-xs font-mono text-[#D7FF52]">
-          <div className="flex items-center space-x-2">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>
-              Streaming complete historical records: {progress.loaded.toLocaleString()} of{' '}
-              {progress.total.toLocaleString()} events ({Math.round((progress.loaded / progress.total) * 100)}%)
-            </span>
-          </div>
-          <div className="w-48 bg-[#151A17] rounded-full h-1.5 overflow-hidden border border-[#232F26]">
-            <div
-              className="bg-[#D7FF52] h-full transition-all duration-300 shadow-[0_0_8px_rgba(215,255,82,0.6)]"
-              style={{ width: `${Math.min(100, (progress.loaded / progress.total) * 100)}%` }}
-            />
-          </div>
-        </div>
-      )}
-
       {/* Main Visualization Container */}
       <div className="flex-1 w-full min-h-[420px] relative rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl bg-[#090C0B]">
-        {viewMode === 'globe' && (
-          <EarthquakeGlobe
-            events={displayedEvents}
-            onSelectEvent={setSelectedEvent}
-            selectedEvent={selectedEvent}
-            autoRotateDefault={false}
-          />
-        )}
-
         {viewMode === 'map' && (
           <EarthquakeMap
             events={displayedEvents}
             selectedEvent={selectedEvent}
             onSelectEvent={setSelectedEvent}
             zoom={2}
+          />
+        )}
+
+        {viewMode === 'globe' && (
+          <EarthquakeGlobe
+            events={isReplaying ? filteredEvents : displayedEvents}
+            onSelectEvent={setSelectedEvent}
+            selectedEvent={selectedEvent}
+            autoRotateDefault={false}
+            visibleCount={isReplaying ? visibleCount : undefined}
           />
         )}
 
@@ -308,10 +279,11 @@ export const GlobalMapView: React.FC = () => {
                 3D WEBGL SPHERICAL PROJECTION
               </div>
               <EarthquakeGlobe
-                events={displayedEvents}
+                events={isReplaying ? filteredEvents : displayedEvents}
                 onSelectEvent={setSelectedEvent}
                 selectedEvent={selectedEvent}
                 autoRotateDefault={false}
+                visibleCount={isReplaying ? visibleCount : undefined}
               />
             </div>
           </div>
@@ -323,13 +295,15 @@ export const GlobalMapView: React.FC = () => {
         <ReplayController
           events={filteredEvents}
           currentFilteredCount={displayedEvents.length}
-          totalHistoricalCount={allEvents.length}
+          totalHistoricalCount={totalDatabaseCount}
           onTimelineUpdate={handleTimelineUpdate}
           isPlaying={isPlaying}
           onTogglePlay={() => setIsPlaying(!isPlaying)}
           onReset={() => {
             setIsPlaying(false);
+            setIsReplaying(false);
             setTimelineEvents([]);
+            setVisibleCount(undefined);
           }}
           playbackSpeed={playbackSpeed}
           onChangeSpeed={setPlaybackSpeed}
