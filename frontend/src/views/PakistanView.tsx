@@ -30,14 +30,24 @@ export const PakistanView: React.FC = () => {
     try {
       const [pkData, eventsData] = await Promise.all([
         fetchPakistanIntelligence(),
-        fetchEvents({ minMag: 4.5, pageSize: 500 }),
+        fetchEvents({ minMag: 4.5, region: 'pakistan', pageSize: 1000 }).catch(() => ({ items: [] as Earthquake[], total: 0 })),
       ]);
       setData(pkData);
-      // Filter events located in Pakistan / Hindu Kush bounding box: Lat [23, 38], Lon [60, 78]
-      const filtered = eventsData.items.filter(
-        (e) => e.latitude >= 23 && e.latitude <= 38 && e.longitude >= 60 && e.longitude <= 78
-      );
-      setPkEvents(filtered);
+
+      // 1. Check if pkData contains database events directly
+      let eventsList: Earthquake[] = [];
+      if (pkData?.events && Array.isArray(pkData.events) && pkData.events.length > 0) {
+        eventsList = pkData.events;
+      } else if (eventsData?.items && Array.isArray(eventsData.items) && eventsData.items.length > 0) {
+        eventsList = eventsData.items;
+      } else {
+        // Fallback: fetch larger pool and filter by Pakistan / Hindu Kush geodynamic bounding box
+        const fallbackRes = await fetchEvents({ minMag: 4.5, pageSize: 2500 }).catch(() => ({ items: [] as Earthquake[], total: 0 }));
+        eventsList = (fallbackRes.items || []).filter(
+          (e) => e.latitude >= 23.0 && e.latitude <= 38.0 && e.longitude >= 60.0 && e.longitude <= 78.5
+        );
+      }
+      setPkEvents(eventsList);
     } catch (err) {
       console.error('Failed to load Pakistan intelligence', err);
     } finally {
@@ -168,13 +178,13 @@ export const PakistanView: React.FC = () => {
           </div>
         </div>
 
-        <div className="h-[480px] w-full rounded-xl overflow-hidden border border-[#232F26]">
+        <div className="h-[360px] sm:h-[480px] w-full rounded-xl overflow-hidden border border-[#232F26]">
           <EarthquakeMap
             events={pkEvents}
             selectedEvent={selectedEvent}
             onSelectEvent={setSelectedEvent}
-            center={[31.0, 69.5]}
-            zoom={4.2}
+            center={[30.5, 69.5]}
+            zoom={5}
           />
         </div>
       </div>

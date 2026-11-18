@@ -94,12 +94,27 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
     return prefix;
   }, [sortedEvents]);
 
-  // If events list changes and not playing, set current index to latest
+  // When events dataset changes (e.g. initial load or new window filter), default current index to latest
+  const prevEventsLengthRef = useRef(sortedEvents.length);
   useEffect(() => {
-    if (!isPlaying) {
-      setCurrentIndex(sortedEvents.length > 0 ? sortedEvents.length - 1 : 0);
+    if (sortedEvents.length !== prevEventsLengthRef.current) {
+      prevEventsLengthRef.current = sortedEvents.length;
+      if (!isPlaying) {
+        setCurrentIndex(sortedEvents.length > 0 ? sortedEvents.length - 1 : 0);
+      }
     }
   }, [sortedEvents.length, isPlaying]);
+
+  // Toggle Play / Pause with automatic rewind to start if at the end of the timeline
+  const handlePlayToggle = () => {
+    if (!isPlaying) {
+      if (currentIndex >= sortedEvents.length - 1) {
+        setCurrentIndex(0);
+        currentIndexRef.current = 0;
+      }
+    }
+    onTogglePlay();
+  };
 
   // Current event timestamp
   const currentEvent = sortedEvents[currentIndex] || sortedEvents[sortedEvents.length - 1] || null;
@@ -514,7 +529,7 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
           {/* PLAY / PAUSE BUTTON */}
           <button
             type="button"
-            onClick={onTogglePlay}
+            onClick={handlePlayToggle}
             className={`px-4 py-2 rounded-xl font-bold flex items-center space-x-2 transition-all cursor-pointer ${
               isPlaying
                 ? 'bg-amber-400 hover:bg-amber-300 text-[#090C0B] shadow-[0_0_12px_rgba(251,191,36,0.3)]'

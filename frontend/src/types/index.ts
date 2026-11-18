@@ -81,6 +81,7 @@ export interface PakistanIntelligence {
     fatalities: string;
     fault: string;
   }>;
+  events?: Earthquake[];
 }
 
 export interface MagnitudeFrequencyData {

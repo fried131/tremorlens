@@ -58,17 +58,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Mobile Backdrop */}
+      {/* Mobile Backdrop - High z-index to overlay Leaflet and WebGL layers */}
       {isMobileOpen && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9998] lg:hidden"
         />
       )}
 
-      {/* Sidebar Container */}
+      {/* Sidebar Container - Top z-index ensures it renders above all maps, badges, and controls */}
       <aside
-        className={`fixed lg:static top-0 bottom-0 left-0 z-50 bg-tremor-darkest border-r border-tremor-border flex flex-col transition-all duration-300 ease-in-out ${
+        className={`fixed lg:static top-0 bottom-0 left-0 z-[9999] lg:z-30 bg-tremor-darkest border-r border-tremor-border flex flex-col transition-all duration-300 ease-in-out shadow-2xl ${
           isCollapsed ? 'w-16' : 'w-64'
         } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >

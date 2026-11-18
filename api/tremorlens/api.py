@@ -335,7 +335,24 @@ def get_events(
             except Exception:
                 pass
         if region:
-            query = query.where(EventClean.region == region)
+            reg_clean = region.strip().lower()
+            if reg_clean in ("pakistan", "hindu_kush", "hindu kush", "pk"):
+                # Geodynamic bounding box for Pakistan & Hindu Kush: Lat [23.0, 38.0], Lon [60.0, 78.5]
+                query = query.where(
+                    (EventClean.latitude >= 23.0)
+                    & (EventClean.latitude <= 38.0)
+                    & (EventClean.longitude >= 60.0)
+                    & (EventClean.longitude <= 78.5)
+                )
+            elif reg_clean in ("pacific", "ring_of_fire"):
+                # Circum-Pacific Subduction Zone
+                query = query.where(
+                    ((EventClean.longitude >= 120.0) | (EventClean.longitude <= -70.0))
+                    & (EventClean.latitude >= -60.0)
+                    & (EventClean.latitude <= 65.0)
+                )
+            else:
+                query = query.where(EventClean.region.ilike(f"%{region}%"))
         if source_label:
             query = query.where(EventClean.source_label == source_label)
         if search:
@@ -437,7 +454,24 @@ def get_events_geojson(
         ).where(EventClean.magnitude >= (min_mag or 4.5))
 
         if region:
-            query = query.where(EventClean.region == region)
+            reg_clean = region.strip().lower()
+            if reg_clean in ("pakistan", "hindu_kush", "hindu kush", "pk"):
+                # Geodynamic bounding box for Pakistan & Hindu Kush: Lat [23.0, 38.0], Lon [60.0, 78.5]
+                query = query.where(
+                    (EventClean.latitude >= 23.0)
+                    & (EventClean.latitude <= 38.0)
+                    & (EventClean.longitude >= 60.0)
+                    & (EventClean.longitude <= 78.5)
+                )
+            elif reg_clean in ("pacific", "ring_of_fire"):
+                # Circum-Pacific Subduction Zone
+                query = query.where(
+                    ((EventClean.longitude >= 120.0) | (EventClean.longitude <= -70.0))
+                    & (EventClean.latitude >= -60.0)
+                    & (EventClean.latitude <= 65.0)
+                )
+            else:
+                query = query.where(EventClean.region.ilike(f"%{region}%"))
 
         query = query.order_by(EventClean.time.desc()).limit(limit)
         rows = session.execute(query).all()
@@ -489,7 +523,24 @@ def export_events_csv(
         if max_mag is not None:
             query = query.where(EventClean.magnitude <= max_mag)
         if region:
-            query = query.where(EventClean.region == region)
+            reg_clean = region.strip().lower()
+            if reg_clean in ("pakistan", "hindu_kush", "hindu kush", "pk"):
+                # Geodynamic bounding box for Pakistan & Hindu Kush: Lat [23.0, 38.0], Lon [60.0, 78.5]
+                query = query.where(
+                    (EventClean.latitude >= 23.0)
+                    & (EventClean.latitude <= 38.0)
+                    & (EventClean.longitude >= 60.0)
+                    & (EventClean.longitude <= 78.5)
+                )
+            elif reg_clean in ("pacific", "ring_of_fire"):
+                # Circum-Pacific Subduction Zone
+                query = query.where(
+                    ((EventClean.longitude >= 120.0) | (EventClean.longitude <= -70.0))
+                    & (EventClean.latitude >= -60.0)
+                    & (EventClean.latitude <= 65.0)
+                )
+            else:
+                query = query.where(EventClean.region.ilike(f"%{region}%"))
         query = query.order_by(EventClean.time.desc()).limit(limit)
         rows = session.execute(query).scalars().all()
 
@@ -594,6 +645,7 @@ def get_pakistan_intelligence() -> dict[str, Any]:
                     {"name": "2015 Hindu Kush Deep Event", "magnitude": 7.5, "date": "2015-10-26", "depth_km": 210.0, "fatalities": "~399", "fault": "Intermediate Mantle Slab"},
                     {"name": "2019 Mirpur (AJK)", "magnitude": 5.8, "date": "2019-09-24", "depth_km": 10.0, "fatalities": "~40", "fault": "Upper Jhelum / Main Frontal Thrust"},
                 ],
+                "events": [e.to_dict() for e in pk_events],
             }
 
     # Reference scientific distribution for Pakistan if query is empty
@@ -638,6 +690,7 @@ def get_pakistan_intelligence() -> dict[str, Any]:
             {"name": "2015 Hindu Kush Deep Event", "magnitude": 7.5, "date": "2015-10-26", "depth_km": 210.0, "fatalities": "~399", "fault": "Intermediate Mantle Slab"},
             {"name": "2019 Mirpur (AJK)", "magnitude": 5.8, "date": "2019-09-24", "depth_km": 10.0, "fatalities": "~40", "fault": "Upper Jhelum / Main Frontal Thrust"},
         ],
+        "events": [],
     }
 
 
