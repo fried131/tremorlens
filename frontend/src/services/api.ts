@@ -256,6 +256,11 @@ export function clearHistoricalEventsCache(): void {
   memoryCacheHistoricalEvents = null;
 }
 
+export function clearAllMapCaches(): void {
+  mapEventsCache.clear();
+  memoryCacheHistoricalEvents = null;
+}
+
 export async function fetchGeoJSON(minMag: number = 4.5, limit: number = 2500, region?: string): Promise<any> {
   const query = new URLSearchParams({ min_mag: minMag.toString(), limit: limit.toString() });
   if (region) query.append('region', region);
@@ -468,7 +473,7 @@ export async function stopDataCapture(): Promise<{ status: string; message: stri
   return res.json();
 }
 
-export async function resetDataset(): Promise<{ status: string; message: string }> {
+export async function resetDataset(): Promise<{ status: string; message: string; records_purged?: number }> {
   const res = await fetch(`${API_BASE}/ingest/reset`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },

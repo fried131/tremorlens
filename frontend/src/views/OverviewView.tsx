@@ -32,6 +32,7 @@ import {
   fetchDataCaptureStatus,
   getAuthUser,
   clearAuthSession,
+  clearAllMapCaches,
 } from '../services/api';
 import { OperatorAuthModal } from '../components/common/OperatorAuthModal';
 import { KpiCard } from '../components/common/KpiCard';
@@ -68,6 +69,30 @@ export const OverviewView: React.FC = () => {
   const [isConfirmResetOpen, setIsConfirmResetOpen] = useState<boolean>(false);
   const [isResetting, setIsResetting] = useState<boolean>(false);
   const [resetNotification, setResetNotification] = useState<string | null>(null);
+
+  // Map Synchronization State
+  const [isSyncingMap, setIsSyncingMap] = useState<boolean>(false);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const handleSyncMapWithCapturedData = async () => {
+    setIsSyncingMap(true);
+    try {
+      clearAllMapCaches();
+      const [eventsRes, kpiRes] = await Promise.all([
+        fetchEvents({ pageSize: 500, minMag: 4.5, sortBy: 'time', sortDir: 'desc' }),
+        fetchKPIs().catch(() => null),
+      ]);
+      setRecentEvents(eventsRes.items || []);
+      if (kpiRes) setKpis(kpiRes);
+      setSyncToast(`Map synchronized: ${eventsRes.items?.length || 0} latest captured events plotted on 2D Map & 3D Globe.`);
+      setTimeout(() => setSyncToast(null), 4500);
+    } catch (err: any) {
+      setSyncToast(`Sync failed: ${err.message || 'Could not fetch latest events'}`);
+      setTimeout(() => setSyncToast(null), 4500);
+    } finally {
+      setIsSyncingMap(false);
+    }
+  };
 
   useEffect(() => {
     const handleAuthChanged = () => {
@@ -106,16 +131,13 @@ export const OverviewView: React.FC = () => {
     let isMounted = true;
 
     const checkStatus = async () => {
-      // Do not overwrite active capture stream while client loop is executing windows
-      if (isCapturing) return;
+      if (cancelCaptureRef.current) return;
       try {
         const status = await fetchDataCaptureStatus();
         if (!isMounted) return;
 
         setCaptureStatus(status);
-        if (status.is_running) {
-          setIsCapturing(true);
-        }
+        setIsCapturing(Boolean(status.is_running));
 
         if (status.is_running) {
           if (!interval) {
@@ -179,10 +201,26 @@ export const OverviewView: React.FC = () => {
     setCaptureError(null);
     setResetNotification(null);
     try {
+      clearAllMapCaches();
       const res = await resetDataset();
       setIsConfirmResetOpen(false);
-      setResetNotification(res.message || 'Dataset ingestion telemetry and capture session reset to baseline.');
+      setResetNotification(res.message || 'Dataset purged successfully: all records removed from Neon PostgreSQL.');
       setIsCapturing(false);
+      setRecentEvents([]);
+      setKpis({
+        total_earthquakes: 0,
+        m4_5_plus: 0,
+        m5_0_plus: 0,
+        m6_0_plus: 0,
+        m7_0_plus: 0,
+        avg_magnitude: 0,
+        avg_depth_km: 0,
+        match_rate_pct: 0,
+        both_count: 0,
+        usgs_only_count: 0,
+        emsc_only_count: 0,
+        max_magnitude: 0,
+      });
       setCaptureStatus({
         is_running: false,
         cancel_requested: false,
@@ -202,7 +240,7 @@ export const OverviewView: React.FC = () => {
             timestamp: new Date().toISOString(),
             level: 'WARN',
             phase: 'OPERATOR RESET',
-            message: 'Dataset ingestion telemetry and capture session reset to baseline by operator.',
+            message: 'All dataset records permanently purged from Neon PostgreSQL and caches cleared.',
           },
         ],
       });
@@ -1028,31 +1066,60 @@ export const OverviewView: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1 self-start sm:self-auto font-mono text-xs">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto font-mono text-xs">
             <button
-              onClick={() => setMapMode('map')}
-              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
-                mapMode === 'map'
-                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
-                  : 'text-[#A1AAA1] hover:text-white'
-              }`}
+              type="button"
+              onClick={handleSyncMapWithCapturedData}
+              disabled={isSyncingMap}
+              className="px-3 py-1.5 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#D7FF52] hover:border-[#D7FF52]/50 transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 shadow-sm"
+              title="Synchronize 2D Map & 3D Globe with latest captured earthquake events from Neon DB"
             >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>2D Map</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingMap ? 'animate-spin' : ''}`} />
+              <span className="font-semibold">Sync Map with Latest Captured Data</span>
             </button>
-            <button
-              onClick={() => setMapMode('globe')}
-              className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
-                mapMode === 'globe'
-                  ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
-                  : 'text-[#A1AAA1] hover:text-white'
-              }`}
-            >
-              <Globe2 className="w-3.5 h-3.5" />
-              <span>3D Globe</span>
-            </button>
+
+            <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1">
+              <button
+                onClick={() => setMapMode('map')}
+                className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
+                  mapMode === 'map'
+                    ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
+                    : 'text-[#A1AAA1] hover:text-white'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>2D Map</span>
+              </button>
+              <button
+                onClick={() => setMapMode('globe')}
+                className={`px-3 py-1.5 rounded-lg flex items-center space-x-1.5 transition-all cursor-pointer ${
+                  mapMode === 'globe'
+                    ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_10px_rgba(215,255,82,0.3)]'
+                    : 'text-[#A1AAA1] hover:text-white'
+                }`}
+              >
+                <Globe2 className="w-3.5 h-3.5" />
+                <span>3D Globe</span>
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Dynamic Map Sync Toast */}
+        {syncToast && (
+          <div className="p-3 rounded-xl bg-[#D7FF52]/10 border border-[#D7FF52]/30 text-[#D7FF52] text-xs font-mono flex items-center justify-between animate-fadeIn">
+            <div className="flex items-center space-x-2">
+              <CheckCircle2 className="w-4 h-4 text-[#D7FF52] flex-shrink-0" />
+              <span>{syncToast}</span>
+            </div>
+            <button
+              onClick={() => setSyncToast(null)}
+              className="text-[#A1AAA1] hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         <div className="w-full h-[520px] rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl relative bg-[#090C0B]">
           {mapMode === 'globe' ? (

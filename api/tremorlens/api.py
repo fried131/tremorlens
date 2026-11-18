@@ -265,22 +265,22 @@ def get_global_kpis() -> dict[str, Any]:
                 "max_event_time": max_event.time.isoformat() if max_event and max_event.time else None,
             }
 
-    # Fallback benchmark statistics based on global catalog baseline (188k USGS + 124k EMSC)
+    # When database is empty (e.g. after operator reset), return zeroed baseline metrics
     return {
-        "total_earthquakes": 188200,
-        "m4_5_plus": 188200,
-        "m5_0_plus": 84150,
-        "m6_0_plus": 8420,
-        "m7_0_plus": 890,
-        "avg_magnitude": 4.88,
-        "avg_depth_km": 36.4,
-        "match_rate_pct": 94.2,
-        "both_count": 118240,
-        "usgs_only_count": 52100,
-        "emsc_only_count": 17860,
-        "max_magnitude": 9.1,
-        "max_event_region": "Southeast Asia",
-        "max_event_time": "2004-12-26T00:58:53Z",
+        "total_earthquakes": 0,
+        "m4_5_plus": 0,
+        "m5_0_plus": 0,
+        "m6_0_plus": 0,
+        "m7_0_plus": 0,
+        "avg_magnitude": 0.0,
+        "avg_depth_km": 0.0,
+        "match_rate_pct": 0.0,
+        "both_count": 0,
+        "usgs_only_count": 0,
+        "emsc_only_count": 0,
+        "max_magnitude": 0.0,
+        "max_event_region": None,
+        "max_event_time": None,
     }
 
 
@@ -314,13 +314,23 @@ def get_events(
             query = query.where(EventClean.depth <= max_depth)
         if start_date:
             try:
-                dt_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+                s_clean = start_date.replace("Z", "+00:00")
+                if len(s_clean) == 10:
+                    s_clean = f"{s_clean}T00:00:00+00:00"
+                dt_start = datetime.fromisoformat(s_clean)
+                if dt_start.tzinfo is None:
+                    dt_start = dt_start.replace(tzinfo=timezone.utc)
                 query = query.where(EventClean.time >= dt_start)
             except Exception:
                 pass
         if end_date:
             try:
-                dt_end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+                e_clean = end_date.replace("Z", "+00:00")
+                if len(e_clean) == 10:
+                    e_clean = f"{e_clean}T23:59:59.999999+00:00"
+                dt_end = datetime.fromisoformat(e_clean)
+                if dt_end.tzinfo is None:
+                    dt_end = dt_end.replace(tzinfo=timezone.utc)
                 query = query.where(EventClean.time <= dt_end)
             except Exception:
                 pass
@@ -339,48 +349,6 @@ def get_events(
         # Count total matches
         count_query = select(func.count()).select_from(query.subquery())
         total_records = session.scalar(count_query) or 0
-
-        # On-demand auto-ingest fallback: if requested window has no records in database, fetch real events from USGS
-        if total_records == 0 and start_date and end_date:
-            try:
-                import urllib.request as u_req_mod
-                import json as u_json_mod
-                min_m = min_mag if min_mag is not None else 4.5
-                s_str = start_date[:10]
-                e_str = end_date[:10]
-                u_url = f"https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime={s_str}&endtime={e_str}&minmagnitude={min_m}&limit=500"
-                u_req = u_req_mod.Request(u_url, headers={"User-Agent": "TremorLens/1.0"})
-                with u_req_mod.urlopen(u_req, timeout=6) as u_resp:
-                    u_data = u_json_mod.loads(u_resp.read().decode())
-                u_feats = u_data.get("features", [])
-                for f in u_feats:
-                    props = f.get("properties", {})
-                    geom = f.get("geometry", {})
-                    coords = geom.get("coordinates", [0, 0, 0])
-                    mag_val = props.get("mag")
-                    t_ms = props.get("time")
-                    if mag_val is None or t_ms is None or len(coords) < 2:
-                        continue
-                    ev = EventClean(
-                        usgs_id=str(f.get("id", ""))[:64],
-                        emsc_id=None,
-                        time=datetime.fromtimestamp(t_ms / 1000.0, tz=timezone.utc),
-                        latitude=float(coords[1]),
-                        longitude=float(coords[0]),
-                        depth=float(coords[2]) if len(coords) > 2 and coords[2] is not None else 10.0,
-                        magnitude=float(mag_val),
-                        source_label="usgs_only",
-                        time_diff_s=None,
-                        dist_km=None,
-                        mag_diff=None,
-                        region=(props.get("place") or "Epicenter")[:64],
-                        is_default_depth=(coords[2] == 10.0 or len(coords) <= 2),
-                    )
-                    session.merge(ev)
-                session.commit()
-                total_records = session.scalar(count_query) or 0
-            except Exception as _e:
-                pass
 
         # Sort
         sort_column = getattr(EventClean, sort_by, EventClean.time)
@@ -1427,7 +1395,7 @@ def stop_data_capture(request: Request) -> dict[str, Any]:
 
 @app.post("/api/ingest/reset")
 def reset_dataset(request: Request) -> dict[str, Any]:
-    """Reset dataset ingestion session and telemetry (requires operator authentication ronaldo:messi9899)."""
+    """Reset dataset ingestion session and purge all stored events from Neon PostgreSQL (requires operator authentication ronaldo:messi9899)."""
     if not verify_operator_token(request):
         raise HTTPException(
             status_code=401,
@@ -1447,11 +1415,26 @@ def reset_dataset(request: Request) -> dict[str, Any]:
         state.records_rejected = 0
         state.logs = []
 
-    state.log("WARN", "OPERATOR RESET", "Dataset ingestion telemetry and capture session reset to baseline by operator.")
+    # Permanently purge stored earthquake events from Neon PostgreSQL database
+    deleted_clean = 0
+    with get_db_session() as session:
+        try:
+            res_clean = session.execute(text("DELETE FROM events_clean"))
+            deleted_clean = res_clean.rowcount if hasattr(res_clean, "rowcount") else 0
+            session.execute(text("DELETE FROM usgs_events"))
+            session.execute(text("DELETE FROM emsc_events"))
+            session.execute(text("DELETE FROM rejected_records"))
+            session.commit()
+        except Exception as exc:
+            session.rollback()
+            raise HTTPException(status_code=500, detail=f"Database purge failed: {exc}")
+
+    state.log("WARN", "OPERATOR RESET", f"Dataset reset complete: {deleted_clean} events purged from Neon PostgreSQL.")
 
     return {
         "status": "success",
-        "message": "Dataset capture state and session telemetry have been successfully reset to baseline.",
+        "message": f"Dataset purged successfully: {deleted_clean} records removed from Neon PostgreSQL.",
+        "records_purged": deleted_clean,
     }
 
 

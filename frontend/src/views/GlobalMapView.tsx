@@ -15,7 +15,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { Earthquake } from '../types';
-import { fetchFastMapEvents } from '../services/api';
+import { fetchFastMapEvents, clearAllMapCaches } from '../services/api';
 import { EarthquakeGlobe } from '../components/globe/EarthquakeGlobe';
 import { EarthquakeMap } from '../components/map/EarthquakeMap';
 import { ReplayController } from '../components/map/ReplayController';
@@ -50,6 +50,10 @@ export const GlobalMapView: React.FC = () => {
   const [startDate, setStartDate] = useState<string>('1996-01-01');
   const [endDate, setEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
 
+  // Map Sync state
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+
   // Fast single-request data loader with memory caching and pool accumulation
   const loadData = useCallback(
     async (options?: { start?: string; end?: string; forceRefresh?: boolean }) => {
@@ -67,14 +71,18 @@ export const GlobalMapView: React.FC = () => {
           forceRefresh,
         });
 
-        setAllEvents((prev) => {
-          const idSet = new Set(prev.map((e) => e.id));
-          const newItems = res.items.filter((e) => !idSet.has(e.id));
-          if (newItems.length === 0 && prev.length > 0) return prev;
-          return [...prev, ...newItems];
-        });
+        if (forceRefresh) {
+          setAllEvents(res.items || []);
+        } else {
+          setAllEvents((prev) => {
+            const idSet = new Set(prev.map((e) => e.id));
+            const newItems = (res.items || []).filter((e) => !idSet.has(e.id));
+            if (newItems.length === 0 && prev.length > 0) return prev;
+            return [...prev, ...newItems];
+          });
+        }
 
-        setTotalDatabaseCount(res.total);
+        setTotalDatabaseCount(res.total || 0);
       } catch (err) {
         console.error('Failed to load map events', err);
       } finally {
@@ -83,6 +91,21 @@ export const GlobalMapView: React.FC = () => {
     },
     [startDate, endDate]
   );
+
+  const handleSyncMapWithCapturedData = async () => {
+    setIsSyncing(true);
+    try {
+      clearAllMapCaches();
+      await loadData({ forceRefresh: true });
+      setSyncToast('Global map and timeline synchronized with Neon DB.');
+      setTimeout(() => setSyncToast(null), 4000);
+    } catch (err: any) {
+      setSyncToast(`Sync failed: ${err.message || 'Error syncing data'}`);
+      setTimeout(() => setSyncToast(null), 4000);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -253,11 +276,22 @@ export const GlobalMapView: React.FC = () => {
           </select>
         </div>
 
-        {/* Right Info & Refresh */}
-        <div className="flex items-center space-x-3">
+        {/* Right Info & Refresh & Sync Map */}
+        <div className="flex items-center space-x-2">
           <Badge variant="lime">
             {displayedEvents.length.toLocaleString()} / {totalDatabaseCount.toLocaleString()} EVENTS
           </Badge>
+
+          <button
+            onClick={handleSyncMapWithCapturedData}
+            disabled={isSyncing}
+            className="px-2.5 py-1.5 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#D7FF52] hover:border-[#D7FF52]/50 transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 text-[11px] font-mono"
+            title="Sync map & timeline with latest database records"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Sync with Captured Data</span>
+          </button>
+
           <button
             onClick={() => loadData({ forceRefresh: true })}
             className="p-2 rounded-xl bg-[#151A17] hover:bg-[#1E2621] border border-[#232F26] text-[#A1AAA1] hover:text-[#D7FF52] transition-colors cursor-pointer"
@@ -267,6 +301,19 @@ export const GlobalMapView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Sync Toast Notification */}
+      {syncToast && (
+        <div className="p-3 rounded-xl bg-[#D7FF52]/10 border border-[#D7FF52]/30 text-[#D7FF52] text-xs font-mono flex items-center justify-between animate-fadeIn">
+          <span>{syncToast}</span>
+          <button
+            onClick={() => setSyncToast(null)}
+            className="text-[#A1AAA1] hover:text-white px-2 py-0.5 rounded bg-white/5 text-xs cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Main Visualization Container */}
       <div className="flex-1 w-full min-h-[420px] relative rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl bg-[#090C0B]">
