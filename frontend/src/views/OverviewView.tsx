@@ -1157,7 +1157,7 @@ export const OverviewView: React.FC = () => {
           </div>
         )}
 
-        <div className="w-full h-[520px] rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl relative bg-[#090C0B]">
+        <div className="w-full h-[360px] sm:h-[460px] md:h-[520px] rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl relative bg-[#090C0B]">
           {mapMode === 'globe' ? (
             <EarthquakeGlobe
               events={recentEvents}

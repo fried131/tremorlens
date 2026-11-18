@@ -409,7 +409,7 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
                   title={`Click to snap window to year ${yr}`}
                 >
                   <div className="w-[1px] h-1.5 bg-[#232F26] mb-0.5" />
-                  <span className={`text-[9px] font-mono ${isToday ? 'text-[#00C6C8] font-bold' : ''}`}>
+                  <span className={`text-[8px] sm:text-[9px] font-mono ${isToday ? 'text-[#00C6C8] font-bold' : ''} ${[2000, 2008, 2016].includes(yr) ? 'hidden sm:inline' : ''}`}>
                     {isToday ? 'Today' : yr}
                   </span>
                 </div>
@@ -546,14 +546,14 @@ export const ReplayController: React.FC<ReplayControllerProps> = ({
         </div>
 
         {/* Speed Controls Selector */}
-        <div className="flex items-center space-x-1 bg-[#151A17] p-1 rounded-xl border border-[#232F26]">
-          <span className="text-[#A1AAA1] text-[10px] uppercase px-2">Speed:</span>
+        <div className="flex items-center space-x-1 bg-[#151A17] p-1 rounded-xl border border-[#232F26] overflow-x-auto max-w-full">
+          <span className="text-[#A1AAA1] text-[10px] uppercase px-1.5 sm:px-2 shrink-0">Speed:</span>
           {SPEED_OPTIONS.map((speed) => (
             <button
               key={speed}
               type="button"
               onClick={() => onChangeSpeed(speed)}
-              className={`px-2 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+              className={`px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] transition-all cursor-pointer shrink-0 ${
                 playbackSpeed === speed
                   ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
                   : 'text-[#A1AAA1] hover:text-white'

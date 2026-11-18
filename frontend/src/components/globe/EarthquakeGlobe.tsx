@@ -105,6 +105,12 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   const targetCameraDistanceRef = useRef<number>(240);
   const animationFrameIdRef = useRef<number | null>(null);
 
+  // Mobile Touch tracking refs
+  const touchStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const touchPinchStartDistRef = useRef<number | null>(null);
+  const touchPinchStartCamDistRef = useRef<number>(240);
+  const touchStartTimeRef = useRef<number>(0);
+
   const GLOBE_RADIUS = 95;
 
   // Initialize Three.js Scene
@@ -124,13 +130,14 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
     cameraRef.current = camera;
 
     // 3. High-Performance WebGL Renderer
+    const isMobileInit = typeof window !== 'undefined' && window.innerWidth < 768;
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileInit,
       alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileInit ? 1.5 : 2));
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -724,6 +731,109 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
     );
   };
 
+  // Mobile Touch Handlers for Smooth Mobile Globe Navigation & Pinch Zoom
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      isDraggingRef.current = true;
+      hasDraggedRef.current = false;
+      touchStartTimeRef.current = performance.now();
+      dragStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+      touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+      previousMousePositionRef.current = { x: touch.clientX, y: touch.clientY };
+      setAutoRotate(false);
+      setHoveredEvent(null);
+      setHoverPosition(null);
+    } else if (e.touches.length === 2) {
+      isDraggingRef.current = false;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+      touchPinchStartDistRef.current = dist;
+      touchPinchStartCamDistRef.current = targetCameraDistanceRef.current;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 1 && isDraggingRef.current && globeGroupRef.current) {
+      const touch = e.touches[0];
+      const deltaX = touch.clientX - previousMousePositionRef.current.x;
+      const deltaY = touch.clientY - previousMousePositionRef.current.y;
+
+      const totalDist = Math.hypot(
+        touch.clientX - dragStartPosRef.current.x,
+        touch.clientY - dragStartPosRef.current.y
+      );
+      if (totalDist > 6) {
+        hasDraggedRef.current = true;
+      }
+
+      globeGroupRef.current.rotation.y += deltaX * 0.007;
+      globeGroupRef.current.rotation.x += deltaY * 0.007;
+
+      globeGroupRef.current.rotation.x = THREE.MathUtils.clamp(
+        globeGroupRef.current.rotation.x,
+        -Math.PI / 2.8,
+        Math.PI / 2.8
+      );
+
+      rotationVelocityRef.current = {
+        x: deltaY * 0.0022,
+        y: deltaX * 0.0022,
+      };
+
+      previousMousePositionRef.current = { x: touch.clientX, y: touch.clientY };
+    } else if (e.touches.length === 2 && touchPinchStartDistRef.current !== null) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+      if (currentDist > 0) {
+        const factor = touchPinchStartDistRef.current / currentDist;
+        targetCameraDistanceRef.current = THREE.MathUtils.clamp(
+          touchPinchStartCamDistRef.current * factor,
+          135,
+          440
+        );
+      }
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length === 0) {
+      isDraggingRef.current = false;
+      touchPinchStartDistRef.current = null;
+
+      const elapsed = performance.now() - touchStartTimeRef.current;
+      if (!hasDraggedRef.current && elapsed < 350 && containerRef.current && cameraRef.current && pointsMeshRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const mouseX = ((touchStartPosRef.current.x - rect.left) / rect.width) * 2 - 1;
+        const mouseY = -((touchStartPosRef.current.y - rect.top) / rect.height) * 2 + 1;
+
+        const raycaster = raycasterRef.current;
+        raycaster.params.Points = { threshold: 8.0 };
+        raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), cameraRef.current);
+
+        const intersects = raycaster.intersectObject(pointsMeshRef.current);
+        if (intersects.length > 0 && intersects[0].index !== undefined) {
+          const evIndex = intersects[0].index;
+          if (events[evIndex]) {
+            onSelectEvent(events[evIndex]);
+          }
+        }
+      }
+
+      setTimeout(() => {
+        hasDraggedRef.current = false;
+      }, 150);
+    } else if (e.touches.length === 1) {
+      touchPinchStartDistRef.current = null;
+      isDraggingRef.current = true;
+      const touch = e.touches[0];
+      previousMousePositionRef.current = { x: touch.clientX, y: touch.clientY };
+      dragStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -731,9 +841,14 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseUp}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
       onWheel={handleWheel}
       onClick={handleClick}
-      className={`relative w-full h-full min-h-[480px] select-none overflow-hidden rounded-2xl bg-[#090C0B] cursor-grab ${className}`}
+      style={{ touchAction: 'none' }}
+      className={`relative w-full h-full min-h-[340px] sm:min-h-[480px] select-none overflow-hidden rounded-2xl bg-[#090C0B] cursor-grab ${className}`}
     >
       {/* Top Left: 3D Visualization Controls & Mode Selector */}
       <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2">
@@ -889,7 +1004,7 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       </div>
 
       {/* Bottom Right: Active Rendered Event Count & Density Quick Toggle */}
-      <div className="absolute bottom-4 right-4 z-20 glass-panel px-3.5 py-2 rounded-xl border border-[#232F26] text-xs font-mono text-[#A1AAA1] bg-[#101412]/90 flex items-center space-x-2 shadow-xl">
+      <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-20 glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#232F26] text-[10px] sm:text-xs font-mono text-[#A1AAA1] bg-[#101412]/90 flex items-center space-x-1.5 sm:space-x-2 shadow-xl">
         <div>
           <span>Rendered: </span>
           <span className="text-[#D7FF52] font-bold">

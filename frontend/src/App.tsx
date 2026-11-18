@@ -122,10 +122,10 @@ export const App: React.FC = () => {
           }}
         />
 
-        {/* Scrollable Main Viewport (Unrestricted, 100% Free Natural Scrolling) */}
+        {/* Scrollable Main Viewport (Unrestricted, 100% Free Natural Scrolling & Mobile Smoothness) */}
         <main
           id="main-content-scroll"
-          className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-radial-gradient focus:outline-none"
+          className="flex-1 overflow-y-auto p-2.5 sm:p-4 md:p-6 lg:p-8 bg-radial-gradient focus:outline-none scroll-smooth [overscroll-behavior-y:contain] [-webkit-overflow-scrolling:touch]"
         >
           <div className="max-w-7xl mx-auto space-y-6">
             {renderActiveView()}

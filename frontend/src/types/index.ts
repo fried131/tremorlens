@@ -42,6 +42,7 @@ export interface GlobalKPIs {
   max_magnitude: number;
   max_event_region?: string | null;
   max_event_time?: string | null;
+  depth_10km_nominal_pct?: number;
 }
 
 export interface PakistanIntelligence {

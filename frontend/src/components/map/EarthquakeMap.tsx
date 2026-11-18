@@ -106,7 +106,7 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    const canvasRenderer = L.canvas({ padding: 0.5 });
+    const canvasRenderer = L.canvas({ padding: 0.5, tolerance: 8 });
     canvasRendererRef.current = canvasRenderer;
 
     const map = L.map(mapContainerRef.current, {
@@ -223,18 +223,18 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
   };
 
   return (
-    <div className={`relative w-full h-full min-h-[480px] rounded-xl overflow-hidden bg-[#090C0B] ${className}`}>
+    <div className={`relative w-full h-full min-h-[340px] sm:min-h-[480px] rounded-xl overflow-hidden bg-[#090C0B] ${className}`}>
       {/* 2D Leaflet Container */}
       <div ref={mapContainerRef} className="w-full h-full" />
 
       {/* Top Left: Regional Presets Dropdown & Scroll Zoom */}
-      <div className="absolute top-4 left-4 z-[400] flex flex-wrap items-center gap-2">
-        <div className="glass-panel px-3 py-1.5 rounded-lg flex items-center space-x-2 text-xs font-mono">
+      <div className="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-[400] flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="glass-panel px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg flex items-center space-x-1.5 sm:space-x-2 text-[11px] sm:text-xs font-mono">
           <MapPin className="w-3.5 h-3.5 text-tremor-lime" />
           <select
             value={selectedPreset}
             onChange={(e) => handleSelectPreset(e.target.value)}
-            className="bg-transparent text-white focus:outline-none cursor-pointer"
+            className="bg-transparent text-white focus:outline-none cursor-pointer max-w-[130px] sm:max-w-none truncate"
           >
             {REGIONAL_PRESETS.map((p) => (
               <option key={p.name} value={p.name} className="bg-tremor-surface text-white">
@@ -248,7 +248,7 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         <button
           type="button"
           onClick={() => setWheelZoom(!wheelZoom)}
-          className={`glass-panel px-3 py-1.5 rounded-lg text-xs font-mono transition-colors flex items-center space-x-1.5 cursor-pointer ${
+          className={`glass-panel px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono transition-colors flex items-center space-x-1.5 cursor-pointer ${
             wheelZoom
               ? 'text-tremor-lime border-tremor-lime/40'
               : 'text-tremor-subtle hover:text-white'
@@ -256,12 +256,13 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
           title={wheelZoom ? 'Disable scroll wheel zoom (scrolls page)' : 'Enable scroll wheel zoom'}
         >
           <Crosshair className="w-3.5 h-3.5" />
-          <span>{wheelZoom ? 'Wheel Zoom: ON' : 'Wheel Zoom: OFF'}</span>
+          <span className="hidden sm:inline">{wheelZoom ? 'Wheel Zoom: ON' : 'Wheel Zoom: OFF'}</span>
+          <span className="sm:hidden">{wheelZoom ? 'Zoom ON' : 'Zoom OFF'}</span>
         </button>
       </div>
 
       {/* Top Right: Reset View Button */}
-      <div className="absolute top-16 right-3 z-[400]">
+      <div className="absolute top-2.5 right-2.5 sm:top-16 sm:right-3 z-[400]">
         <button
           type="button"
           onClick={handleResetMap}
@@ -272,8 +273,8 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         </button>
       </div>
 
-      {/* Bottom Left Legend */}
-      <div className="absolute bottom-4 left-4 z-[400] glass-panel p-3 rounded-xl border border-tremor-border text-[11px] font-mono space-y-2 max-w-[200px]">
+      {/* Bottom Left Legend (Desktop full card, Mobile compact pill) */}
+      <div className="hidden sm:block absolute bottom-4 left-4 z-[400] glass-panel p-3 rounded-xl border border-tremor-border text-[11px] font-mono space-y-2 max-w-[200px]">
         <div className="text-white font-bold flex items-center space-x-1.5">
           <Compass className="w-3.5 h-3.5 text-tremor-lime" />
           <span>2D SEISMIC MAP</span>
@@ -294,15 +295,21 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         </div>
       </div>
 
+      <div className="sm:hidden absolute bottom-2 left-2 z-[400] glass-panel px-2 py-1 rounded-lg border border-tremor-border text-[9px] font-mono flex items-center space-x-1.5 bg-[#101412]/90 shadow-xl">
+        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-tremor-lime" /><span className="text-[#A1AAA1]">4.5+</span></span>
+        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /><span className="text-[#A1AAA1]">5.5+</span></span>
+        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-rose-500" /><span className="text-[#A1AAA1]">7+</span></span>
+      </div>
+
       {/* Bottom Right: Active Rendered Count & Density Quick Toggle */}
-      <div className="absolute bottom-4 right-4 z-[400] glass-panel px-3.5 py-2 rounded-xl border border-tremor-border text-xs font-mono text-tremor-subtle flex items-center space-x-2 bg-[#101412]/90 shadow-xl">
+      <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-[400] glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-tremor-border text-[10px] sm:text-xs font-mono text-tremor-subtle flex items-center space-x-1.5 sm:space-x-2 bg-[#101412]/90 shadow-xl">
         <div>
           <span>Rendered: </span>
           <span className="text-tremor-lime font-bold">{events.length.toLocaleString()}</span>
-          <span> 2D events</span>
+          <span className="hidden sm:inline"> 2D events</span>
         </div>
         {onDensityChange && (
-          <div className="flex items-center space-x-1 pl-2 border-l border-white/10">
+          <div className="flex items-center space-x-1 pl-1.5 sm:pl-2 border-l border-white/10">
             {[500, 1000, 2500, 5000].map((d) => (
               <button
                 key={d}

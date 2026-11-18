@@ -346,7 +346,7 @@ export const GlobalMapView: React.FC = () => {
       )}
 
       {/* Main Visualization Container */}
-      <div className="flex-1 w-full min-h-[420px] relative rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl bg-[#090C0B]">
+      <div className="flex-1 w-full min-h-[340px] sm:min-h-[460px] md:min-h-[520px] relative rounded-2xl overflow-hidden border border-[#232F26] shadow-2xl bg-[#090C0B]">
         {viewMode === 'map' && (
           <EarthquakeMap
             events={displayedEvents}
