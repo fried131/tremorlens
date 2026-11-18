@@ -33,6 +33,7 @@ import {
   getAuthUser,
   clearAuthSession,
   clearAllMapCaches,
+  isOperatorProtectionEnabled,
 } from '../services/api';
 import { OperatorAuthModal } from '../components/common/OperatorAuthModal';
 import { KpiCard } from '../components/common/KpiCard';
@@ -62,6 +63,7 @@ export const OverviewView: React.FC = () => {
 
   // Operator Security Auth State
   const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
+  const [isOperatorProtection, setIsOperatorProtection] = useState<boolean>(() => isOperatorProtectionEnabled());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<'start' | 'stop' | 'reset' | null>(null);
 
@@ -141,6 +143,19 @@ export const OverviewView: React.FC = () => {
     loadOverviewData();
   }, []);
 
+  useEffect(() => {
+    const handleSecurityChange = () => {
+      setCurrentUser(getAuthUser()?.username ?? null);
+      setIsOperatorProtection(isOperatorProtectionEnabled());
+    };
+    window.addEventListener('tremorlens_auth_changed', handleSecurityChange);
+    window.addEventListener('tremorlens_security_config_changed', handleSecurityChange);
+    return () => {
+      window.removeEventListener('tremorlens_auth_changed', handleSecurityChange);
+      window.removeEventListener('tremorlens_security_config_changed', handleSecurityChange);
+    };
+  }, []);
+
   // Poll Ingestion Status
   useEffect(() => {
     let interval: any = null;
@@ -183,7 +198,7 @@ export const OverviewView: React.FC = () => {
   }, [captureStatus?.logs.length]);
 
   const triggerStart = () => {
-    if (!currentUser) {
+    if (isOperatorProtection && !currentUser) {
       setPendingAction('start');
       setIsAuthModalOpen(true);
       return;
@@ -192,7 +207,7 @@ export const OverviewView: React.FC = () => {
   };
 
   const triggerStop = () => {
-    if (!currentUser) {
+    if (isOperatorProtection && !currentUser) {
       setPendingAction('stop');
       setIsAuthModalOpen(true);
       return;
@@ -203,7 +218,7 @@ export const OverviewView: React.FC = () => {
   const triggerReset = () => {
     setCaptureError(null);
     setResetNotification(null);
-    if (!currentUser) {
+    if (isOperatorProtection && !currentUser) {
       setPendingAction('reset');
       setIsAuthModalOpen(true);
       return;
@@ -567,7 +582,12 @@ export const OverviewView: React.FC = () => {
                 >
                   {isCapturing ? 'CAPTURING LIVE' : 'READY / IDLE'}
                 </span>
-                {currentUser ? (
+                {!isOperatorProtection ? (
+                  <span className="flex items-center space-x-1 px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D7FF52]/10 text-[#D7FF52] border border-[#D7FF52]/30">
+                    <ShieldCheck className="w-3 h-3 text-[#D7FF52]" />
+                    <span>PASSWORD DISABLED (OPEN)</span>
+                  </span>
+                ) : currentUser ? (
                   <span className="flex items-center space-x-1.5 px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#00C6C8]/10 text-[#00C6C8] border border-[#00C6C8]/30">
                     <Shield className="w-3 h-3 text-[#00C6C8]" />
                     <span>OPERATOR: {currentUser.toUpperCase()}</span>
@@ -721,7 +741,7 @@ export const OverviewView: React.FC = () => {
           {/* ACTION BUTTONS: START / STOP + PROTECTED RESET DATASET */}
           <div className="md:col-span-4 flex items-center gap-2">
             {!isCapturing ? (
-              !currentUser ? (
+              isOperatorProtection && !currentUser ? (
                 <button
                   type="button"
                   disabled={captureActionLoading}

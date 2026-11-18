@@ -8,6 +8,8 @@ import {
   Compass,
   MapPin,
   RefreshCw,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { Earthquake } from '../../types';
 
@@ -101,6 +103,7 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
   // Basemap & Wheel Zoom
   const [wheelZoom, setWheelZoom] = useState<boolean>(false);
   const [selectedPreset, setSelectedPreset] = useState('Global Overview');
+  const [isLegendOpen, setIsLegendOpen] = useState<boolean>(true);
 
   // Initialize Leaflet Map with Canvas Renderer
   useEffect(() => {
@@ -273,33 +276,68 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         </button>
       </div>
 
-      {/* Bottom Left Legend (Desktop full card, Mobile compact pill) */}
-      <div className="hidden sm:block absolute bottom-4 left-4 z-[400] glass-panel p-3 rounded-xl border border-tremor-border text-[11px] font-mono space-y-2 max-w-[200px]">
-        <div className="text-white font-bold flex items-center space-x-1.5">
-          <Compass className="w-3.5 h-3.5 text-tremor-lime" />
-          <span>2D SEISMIC MAP</span>
-        </div>
-        <div className="space-y-1 text-tremor-subtle">
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-tremor-lime shadow-[0_0_8px_#D7FF52]" />
-            <span>M 4.5 – 5.4</span>
+      {/* Bottom Left Legend (Desktop & Mobile with Hide/Show Toggle) */}
+      {isLegendOpen ? (
+        <>
+          {/* Desktop full legend card */}
+          <div className="hidden sm:block absolute bottom-4 left-4 z-[400] glass-panel p-3 rounded-xl border border-tremor-border text-[11px] font-mono space-y-2 max-w-[200px] bg-[#101412]/95 shadow-xl animate-in fade-in duration-200">
+            <div className="text-white font-bold flex items-center justify-between">
+              <div className="flex items-center space-x-1.5">
+                <Compass className="w-3.5 h-3.5 text-tremor-lime" />
+                <span>2D SEISMIC MAP</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLegendOpen(false)}
+                className="text-tremor-subtle hover:text-white p-1 rounded hover:bg-[#1E2621] transition-colors cursor-pointer"
+                title="Hide legend"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1 text-tremor-subtle">
+              <div className="flex items-center space-x-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-tremor-lime shadow-[0_0_8px_#D7FF52]" />
+                <span>M 4.5 – 5.4</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#FBBF24]" />
+                <span>M 5.5 – 6.9</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#EF4444]" />
+                <span>M &ge; 7.0</span>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#FBBF24]" />
-            <span>M 5.5 – 6.9</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#EF4444]" />
-            <span>M &ge; 7.0</span>
-          </div>
-        </div>
-      </div>
 
-      <div className="sm:hidden absolute bottom-2 left-2 z-[400] glass-panel px-2 py-1 rounded-lg border border-tremor-border text-[9px] font-mono flex items-center space-x-1.5 bg-[#101412]/90 shadow-xl">
-        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-tremor-lime" /><span className="text-[#A1AAA1]">4.5+</span></span>
-        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /><span className="text-[#A1AAA1]">5.5+</span></span>
-        <span className="flex items-center space-x-0.5"><span className="w-1.5 h-1.5 rounded-full bg-rose-500" /><span className="text-[#A1AAA1]">7+</span></span>
-      </div>
+          {/* Mobile compact legend pill */}
+          <div className="sm:hidden absolute bottom-2 left-2 z-[400] glass-panel px-2.5 py-1.5 rounded-lg border border-tremor-border text-[9px] font-mono flex items-center space-x-2 bg-[#101412]/95 shadow-xl animate-in fade-in duration-200">
+            <span className="flex items-center space-x-1"><span className="w-1.5 h-1.5 rounded-full bg-tremor-lime" /><span className="text-[#A1AAA1]">4.5+</span></span>
+            <span className="flex items-center space-x-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /><span className="text-[#A1AAA1]">5.5+</span></span>
+            <span className="flex items-center space-x-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-500" /><span className="text-[#A1AAA1]">7+</span></span>
+            <button
+              type="button"
+              onClick={() => setIsLegendOpen(false)}
+              className="text-[#A1AAA1] hover:text-white p-0.5 rounded cursor-pointer pl-1 border-l border-[#232F26]"
+              title="Hide legend"
+            >
+              <EyeOff className="w-3 h-3" />
+            </button>
+          </div>
+        </>
+      ) : (
+        /* Collapsed Legend Restore Button (Both Phone and PC) */
+        <button
+          type="button"
+          onClick={() => setIsLegendOpen(true)}
+          className="absolute bottom-2 left-2 sm:bottom-4 sm:left-4 z-[400] glass-panel px-2.5 py-1.5 rounded-xl border border-tremor-border text-[10px] sm:text-xs font-mono text-tremor-subtle hover:text-tremor-lime hover:border-tremor-lime/40 transition-all flex items-center space-x-1.5 bg-[#101412]/90 shadow-xl cursor-pointer"
+          title="Show Magnitude Legend"
+        >
+          <Eye className="w-3.5 h-3.5 text-tremor-lime" />
+          <span className="font-semibold">Legend</span>
+        </button>
+      )}
 
       {/* Bottom Right: Active Rendered Count & Density Quick Toggle */}
       <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-[400] glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-tremor-border text-[10px] sm:text-xs font-mono text-tremor-subtle flex items-center space-x-1.5 sm:space-x-2 bg-[#101412]/90 shadow-xl">

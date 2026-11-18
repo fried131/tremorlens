@@ -309,9 +309,55 @@ export async function fetchOperationsIntelligence(): Promise<OperationsData> {
 
 export const AUTH_STORAGE_KEY = 'tremorlens_auth_session';
 export const SITE_GATE_STORAGE_KEY = 'tremorlens_site_unlocked';
+export const SITE_PROTECTION_ENABLED_KEY = 'tremorlens_site_protection_enabled';
+export const OPERATOR_PROTECTION_ENABLED_KEY = 'tremorlens_operator_protection_enabled';
+export const DEFAULT_OPERATOR_TOKEN = 'tlen_auth_ronaldo_messi9899_2026';
+
+export function isSiteProtectionEnabled(): boolean {
+  try {
+    const val = localStorage.getItem(SITE_PROTECTION_ENABLED_KEY);
+    return val === null ? true : val === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setSiteProtectionEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, enabled ? 'true' : 'false');
+    if (!enabled) {
+      unlockSiteAccess();
+    } else {
+      lockSiteAccess();
+    }
+    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
+  } catch {}
+}
+
+export function isOperatorProtectionEnabled(): boolean {
+  try {
+    const val = localStorage.getItem(OPERATOR_PROTECTION_ENABLED_KEY);
+    return val === null ? true : val === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setOperatorProtectionEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, enabled ? 'true' : 'false');
+    if (enabled) {
+      clearAuthSession();
+    }
+    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
+  } catch {}
+}
 
 export function isSiteUnlocked(): boolean {
   try {
+    if (!isSiteProtectionEnabled()) {
+      return true;
+    }
     return localStorage.getItem(SITE_GATE_STORAGE_KEY) === 'true';
   } catch {
     return false;
@@ -321,12 +367,14 @@ export function isSiteUnlocked(): boolean {
 export function unlockSiteAccess(): void {
   try {
     localStorage.setItem(SITE_GATE_STORAGE_KEY, 'true');
+    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
   } catch {}
 }
 
 export function lockSiteAccess(): void {
   try {
     localStorage.removeItem(SITE_GATE_STORAGE_KEY);
+    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
   } catch {}
 }
 
@@ -370,15 +418,26 @@ export function getAuthUser(): { username: string; token: string } | null {
 
 export function saveAuthSession(data: { username: string; token: string }) {
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data));
+  window.dispatchEvent(new Event('tremorlens_auth_changed'));
+  window.dispatchEvent(new Event('tremorlens_security_config_changed'));
 }
 
 export function clearAuthSession() {
   localStorage.removeItem(AUTH_STORAGE_KEY);
+  window.dispatchEvent(new Event('tremorlens_auth_changed'));
+  window.dispatchEvent(new Event('tremorlens_security_config_changed'));
 }
 
 function authHeaders(): Record<string, string> {
   const token = getAuthToken();
-  return token ? { 'Authorization': `Bearer ${token}`, 'x-tremorlens-auth': token } : {};
+  if (token) {
+    return { 'Authorization': `Bearer ${token}`, 'x-tremorlens-auth': token };
+  }
+  // When operator protection is disabled, auto-supply the operator token so the backend accepts ingestion actions
+  if (!isOperatorProtectionEnabled()) {
+    return { 'Authorization': `Bearer ${DEFAULT_OPERATOR_TOKEN}`, 'x-tremorlens-auth': DEFAULT_OPERATOR_TOKEN };
+  }
+  return {};
 }
 
 export async function loginUser(username: string, password: string): Promise<{ username: string; token: string }> {

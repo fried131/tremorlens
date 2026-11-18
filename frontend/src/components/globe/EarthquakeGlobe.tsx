@@ -15,6 +15,8 @@ import {
   Grid,
   Shield,
   Activity,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { Earthquake } from '../../types';
 
@@ -95,6 +97,7 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   const [showGraticule, setShowGraticule] = useState<boolean>(false);
   const [hoveredEvent, setHoveredEvent] = useState<Earthquake | null>(null);
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isLegendOpen, setIsLegendOpen] = useState<boolean>(true);
 
   // Interaction tracking refs
   const isDraggingRef = useRef<boolean>(false);
@@ -981,27 +984,49 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
         </button>
       </div>
 
-      {/* Bottom Left Legend: Magnitude Sizing & Colors */}
-      <div className="absolute bottom-4 left-4 z-20 glass-panel p-3.5 rounded-2xl border border-[#232F26] text-[11px] font-mono space-y-2 pointer-events-auto max-w-[210px] bg-[#101412]/90">
-        <div className="text-white font-bold flex items-center space-x-1.5">
-          <Compass className="w-3.5 h-3.5 text-[#D7FF52]" />
-          <span>3D SEISMIC SPHERE</span>
+      {/* Bottom Left Legend: Magnitude Sizing & Colors with Hide/Show Toggle */}
+      {isLegendOpen ? (
+        <div className="absolute bottom-4 left-4 z-20 glass-panel p-3.5 rounded-2xl border border-[#232F26] text-[11px] font-mono space-y-2 pointer-events-auto max-w-[210px] bg-[#101412]/95 shadow-xl animate-in fade-in duration-200">
+          <div className="text-white font-bold flex items-center justify-between">
+            <div className="flex items-center space-x-1.5">
+              <Compass className="w-3.5 h-3.5 text-[#D7FF52]" />
+              <span>3D SEISMIC SPHERE</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsLegendOpen(false)}
+              className="text-[#A1AAA1] hover:text-white p-1 rounded hover:bg-[#1E2621] transition-colors cursor-pointer"
+              title="Hide legend"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="space-y-1 text-[#A1AAA1]">
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D7FF52] shadow-[0_0_8px_#D7FF52]" />
+              <span>M 4.5 – 5.4 (Minor)</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#FBBF24]" />
+              <span>M 5.5 – 6.9 (Strong)</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#EF4444]" />
+              <span>M &ge; 7.0 (Megathrust)</span>
+            </div>
+          </div>
         </div>
-        <div className="space-y-1 text-[#A1AAA1]">
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#D7FF52] shadow-[0_0_8px_#D7FF52]" />
-            <span>M 4.5 – 5.4 (Minor)</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#FBBF24]" />
-            <span>M 5.5 – 6.9 (Strong)</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#EF4444]" />
-            <span>M &ge; 7.0 (Megathrust)</span>
-          </div>
-        </div>
-      </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsLegendOpen(true)}
+          className="absolute bottom-2 left-2 sm:bottom-4 sm:left-4 z-20 glass-panel px-2.5 py-1.5 rounded-xl border border-[#232F26] text-[10px] sm:text-xs font-mono text-[#A1AAA1] hover:text-[#D7FF52] hover:border-[#D7FF52]/40 transition-all flex items-center space-x-1.5 bg-[#101412]/90 shadow-xl cursor-pointer pointer-events-auto"
+          title="Show Magnitude Legend"
+        >
+          <Eye className="w-3.5 h-3.5 text-[#D7FF52]" />
+          <span className="font-semibold">Legend</span>
+        </button>
+      )}
 
       {/* Bottom Right: Active Rendered Event Count & Density Quick Toggle */}
       <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-20 glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#232F26] text-[10px] sm:text-xs font-mono text-[#A1AAA1] bg-[#101412]/90 flex items-center space-x-1.5 sm:space-x-2 shadow-xl">

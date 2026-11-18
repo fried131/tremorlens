@@ -7,6 +7,7 @@ interface HeaderProps {
   currentUser?: string | null;
   onLogout?: () => void;
   onLockSite?: () => void;
+  onOpenSecurity?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onLogout,
   onLockSite,
+  onOpenSecurity,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -95,16 +97,16 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {/* Lock Site Access Button */}
-        {onLockSite && (
+        {/* Security / Lock Site Settings Button */}
+        {(onOpenSecurity || onLockSite) && (
           <button
             type="button"
-            onClick={onLockSite}
-            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-tremor-surface hover:bg-rose-500/15 text-tremor-subtle hover:text-rose-300 border border-tremor-border hover:border-rose-500/30 text-xs font-mono transition-all cursor-pointer"
-            title="Lock Site Access (Exit Platform)"
+            onClick={onOpenSecurity || onLockSite}
+            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-tremor-surface hover:bg-[#1E2621] text-tremor-subtle hover:text-[#D7FF52] border border-tremor-border hover:border-[#D7FF52]/40 text-xs font-mono transition-all cursor-pointer shadow-sm"
+            title="Security Settings & Passwords"
           >
-            <Lock className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Lock Site</span>
+            <Lock className="w-3.5 h-3.5 text-tremor-lime" />
+            <span>Lock Site</span>
           </button>
         )}
       </div>

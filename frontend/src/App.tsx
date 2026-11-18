@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NavigationTab } from './types';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
+import { SecuritySettingsModal } from './components/common/SecuritySettingsModal';
 import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession, isSiteUnlocked, lockSiteAccess } from './services/api';
 
 // Views
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
   });
   const [currentUser, setCurrentUser] = useState<string | null>(() => getAuthUser()?.username ?? null);
   const [isSiteAuthenticated, setIsSiteAuthenticated] = useState<boolean>(() => isSiteUnlocked());
+  const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
 
   const handleLockSite = () => {
     lockSiteAccess();
@@ -37,8 +39,16 @@ export const App: React.FC = () => {
     const handleAuth = () => {
       setCurrentUser(getAuthUser()?.username ?? null);
     };
+    const handleSecurityConfig = () => {
+      setIsSiteAuthenticated(isSiteUnlocked());
+      setCurrentUser(getAuthUser()?.username ?? null);
+    };
     window.addEventListener('tremorlens_auth_changed', handleAuth);
-    return () => window.removeEventListener('tremorlens_auth_changed', handleAuth);
+    window.addEventListener('tremorlens_security_config_changed', handleSecurityConfig);
+    return () => {
+      window.removeEventListener('tremorlens_auth_changed', handleAuth);
+      window.removeEventListener('tremorlens_security_config_changed', handleSecurityConfig);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -115,6 +125,7 @@ export const App: React.FC = () => {
           currentUser={currentUser}
           onLogout={handleLogout}
           onLockSite={handleLockSite}
+          onOpenSecurity={() => setIsSecurityModalOpen(true)}
           onSearch={(term) => {
             if (term.trim() && currentTab !== 'explorer') {
               setCurrentTab('explorer');
@@ -132,6 +143,13 @@ export const App: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* Security & Access Controls Modal */}
+      <SecuritySettingsModal
+        isOpen={isSecurityModalOpen}
+        onClose={() => setIsSecurityModalOpen(false)}
+        onLockSiteNow={handleLockSite}
+      />
     </div>
   );
 };
