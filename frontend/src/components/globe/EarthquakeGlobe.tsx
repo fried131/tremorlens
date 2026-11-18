@@ -25,6 +25,30 @@ interface EarthquakeGlobeProps {
   className?: string;
   autoRotateDefault?: boolean;
   visibleCount?: number;
+  densityLimit?: number;
+  onDensityChange?: (limit: number) => void;
+}
+
+// Cached point texture singleton to eliminate per-update texture creation & GPU stalls
+let sharedPointTexture: THREE.CanvasTexture | null = null;
+function getSharedPointTexture(): THREE.CanvasTexture {
+  if (!sharedPointTexture) {
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = 64;
+    spriteCanvas.height = 64;
+    const sCtx = spriteCanvas.getContext('2d');
+    if (sCtx) {
+      const grad = sCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.3, 'rgba(215, 255, 82, 0.95)');
+      grad.addColorStop(0.65, 'rgba(168, 230, 90, 0.45)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 64, 64);
+    }
+    sharedPointTexture = new THREE.CanvasTexture(spriteCanvas);
+  }
+  return sharedPointTexture;
 }
 
 // Convert geographic coordinates (lat, lon) to exact Cartesian coordinates on sphere
@@ -47,6 +71,8 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   className = '',
   autoRotateDefault = false,
   visibleCount,
+  densityLimit,
+  onDensityChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -54,6 +80,8 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const globeGroupRef = useRef<THREE.Group | null>(null);
   const pointsMeshRef = useRef<THREE.Points | null>(null);
+  const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster());
+  const raycastRafRef = useRef<number | null>(null);
   const selectedRingRef = useRef<THREE.Group | null>(null);
   const platesLinesRef = useRef<THREE.LineSegments | null>(null);
   const coastlinesRef = useRef<THREE.LineSegments | null>(null);
@@ -481,21 +509,8 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       geometry.setDrawRange(0, visibleCount);
     }
 
-    // Custom high-definition circular radial gradient sprite
-    const spriteCanvas = document.createElement('canvas');
-    spriteCanvas.width = 64;
-    spriteCanvas.height = 64;
-    const sCtx = spriteCanvas.getContext('2d');
-    if (sCtx) {
-      const grad = sCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      grad.addColorStop(0.3, 'rgba(215, 255, 82, 0.95)');
-      grad.addColorStop(0.65, 'rgba(168, 230, 90, 0.45)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      sCtx.fillStyle = grad;
-      sCtx.fillRect(0, 0, 64, 64);
-    }
-    const pointTexture = new THREE.CanvasTexture(spriteCanvas);
+    // Use cached high-definition circular radial gradient sprite
+    const pointTexture = getSharedPointTexture();
 
     const material = new THREE.PointsMaterial({
       size: viewMode === 'density' ? 10 : 6,
@@ -626,34 +641,43 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       return;
     }
 
-    // Raycast detection for hover tooltip
+    // High-performance RAF-throttled raycast detection for hover tooltip
     if (!containerRef.current || !cameraRef.current || events.length === 0) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const mouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const mouseY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    if (raycastRafRef.current !== null) return;
 
-    const raycaster = new THREE.Raycaster();
-    raycaster.params.Points = { threshold: 5.5 };
-    raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), cameraRef.current);
+    const clientX = e.clientX;
+    const clientY = e.clientY;
 
-    if (pointsMeshRef.current) {
-      const intersects = raycaster.intersectObject(pointsMeshRef.current);
-      if (intersects.length > 0 && intersects[0].index !== undefined) {
-        const evIndex = intersects[0].index;
-        if (typeof visibleCount === 'number' && evIndex >= visibleCount) {
-          // Beyond current historical replay horizon
-        } else if (events[evIndex]) {
-          setHoveredEvent(events[evIndex]);
-          setHoverPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-          if (containerRef.current) containerRef.current.style.cursor = 'pointer';
-          return;
+    raycastRafRef.current = requestAnimationFrame(() => {
+      raycastRafRef.current = null;
+      if (isDraggingRef.current || hasDraggedRef.current || !containerRef.current || !cameraRef.current || events.length === 0) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const mouseX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const mouseY = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      const raycaster = raycasterRef.current;
+      raycaster.params.Points = { threshold: 5.5 };
+      raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), cameraRef.current);
+
+      if (pointsMeshRef.current) {
+        const intersects = raycaster.intersectObject(pointsMeshRef.current);
+        if (intersects.length > 0 && intersects[0].index !== undefined) {
+          const evIndex = intersects[0].index;
+          if (typeof visibleCount === 'number' && evIndex >= visibleCount) {
+            // Beyond current historical replay horizon
+          } else if (events[evIndex]) {
+            setHoveredEvent(events[evIndex]);
+            setHoverPosition({ x: clientX - rect.left, y: clientY - rect.top });
+            if (containerRef.current) containerRef.current.style.cursor = 'pointer';
+            return;
+          }
         }
       }
-    }
 
-    setHoveredEvent(null);
-    setHoverPosition(null);
-    if (containerRef.current) containerRef.current.style.cursor = isDraggingRef.current ? 'grabbing' : 'grab';
+      setHoveredEvent(null);
+      setHoverPosition(null);
+      if (containerRef.current) containerRef.current.style.cursor = isDraggingRef.current ? 'grabbing' : 'grab';
+    });
   };
 
   const handleMouseUp = () => {
@@ -864,11 +888,36 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
         </div>
       </div>
 
-      {/* Bottom Right: Active Rendered Event Count */}
-      <div className="absolute bottom-4 right-4 z-20 glass-panel px-3.5 py-2 rounded-xl border border-[#232F26] text-xs font-mono text-[#A1AAA1] bg-[#101412]/90">
-        <span>Rendered: </span>
-        <span className="text-[#D7FF52] font-bold">{events.length.toLocaleString()}</span>
-        <span> 3D events</span>
+      {/* Bottom Right: Active Rendered Event Count & Density Quick Toggle */}
+      <div className="absolute bottom-4 right-4 z-20 glass-panel px-3.5 py-2 rounded-xl border border-[#232F26] text-xs font-mono text-[#A1AAA1] bg-[#101412]/90 flex items-center space-x-2 shadow-xl">
+        <div>
+          <span>Rendered: </span>
+          <span className="text-[#D7FF52] font-bold">
+            {typeof visibleCount === 'number' && visibleCount >= 0
+              ? `${visibleCount.toLocaleString()} / ${events.length.toLocaleString()}`
+              : events.length.toLocaleString()}
+          </span>
+          <span> 3D events</span>
+        </div>
+        {onDensityChange && (
+          <div className="flex items-center space-x-1 pl-2 border-l border-[#232F26]">
+            {[500, 1000, 2500, 5000].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onDensityChange(d)}
+                className={`px-1.5 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
+                  densityLimit === d
+                    ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
+                    : 'text-[#A1AAA1] hover:text-white'
+                }`}
+                title={`Render up to ${d.toLocaleString()} 3D events`}
+              >
+                {d >= 1000 ? `${d / 1000}k` : d}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Hover Tooltip Card */}

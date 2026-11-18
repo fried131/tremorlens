@@ -18,6 +18,8 @@ interface EarthquakeMapProps {
   center?: [number, number]; // [lat, lon]
   zoom?: number;
   className?: string;
+  densityLimit?: number;
+  onDensityChange?: (limit: number) => void;
 }
 
 const CARTO_KEY = 'cb1_5a4h_1_d1a2c4f8bbcc8025234a17ff';
@@ -87,6 +89,8 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
   center = [20, 15],
   zoom = 2,
   className = '',
+  densityLimit,
+  onDensityChange,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -154,7 +158,7 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
     }
   }, [wheelZoom]);
 
-  // Render Earthquake Circle Markers on Hardware-Accelerated Canvas
+  // Render Earthquake Circle Markers on Hardware-Accelerated Canvas with Batching
   useEffect(() => {
     const markersGroup = markersLayerRef.current;
     const renderer = canvasRendererRef.current;
@@ -162,8 +166,11 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
 
     markersGroup.clearLayers();
 
-    events.forEach((ev) => {
-      // Scale radius by magnitude
+    if (events.length === 0) return;
+
+    const markerBatch: L.CircleMarker[] = [];
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
       let radius = Math.max(3, (ev.magnitude - 3.8) * 3.2);
 
       let strokeColor = '#D7FF52';
@@ -192,11 +199,14 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         fillOpacity: isSelected ? 0.95 : 0.82,
       });
 
-      // Lazy popup evaluation on click - avoids thousands of DOM string allocations on high-frequency replay
+      // Lazy popup evaluation on click - avoids thousands of DOM string allocations
       marker.bindPopup(() => renderPopupHtml(ev), { closeButton: false });
       marker.on('click', () => onSelectEvent(ev));
-      marker.addTo(markersGroup);
-    });
+      markerBatch.push(marker);
+    }
+
+    const batchGroup = L.layerGroup(markerBatch);
+    markersGroup.addLayer(batchGroup);
   }, [events, selectedEvent, onSelectEvent]);
 
   const handleSelectPreset = (presetName: string) => {
@@ -284,11 +294,32 @@ export const EarthquakeMap: React.FC<EarthquakeMapProps> = ({
         </div>
       </div>
 
-      {/* Bottom Right: Active Rendered Count */}
-      <div className="absolute bottom-4 right-4 z-[400] glass-panel px-3 py-1.5 rounded-lg border border-tremor-border text-xs font-mono text-tremor-subtle">
-        <span>Rendered: </span>
-        <span className="text-tremor-lime font-bold">{events.length.toLocaleString()}</span>
-        <span> 2D events</span>
+      {/* Bottom Right: Active Rendered Count & Density Quick Toggle */}
+      <div className="absolute bottom-4 right-4 z-[400] glass-panel px-3.5 py-2 rounded-xl border border-tremor-border text-xs font-mono text-tremor-subtle flex items-center space-x-2 bg-[#101412]/90 shadow-xl">
+        <div>
+          <span>Rendered: </span>
+          <span className="text-tremor-lime font-bold">{events.length.toLocaleString()}</span>
+          <span> 2D events</span>
+        </div>
+        {onDensityChange && (
+          <div className="flex items-center space-x-1 pl-2 border-l border-white/10">
+            {[500, 1000, 2500, 5000].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onDensityChange(d)}
+                className={`px-1.5 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
+                  densityLimit === d
+                    ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
+                    : 'text-[#A1AAA1] hover:text-white'
+                }`}
+                title={`Render up to ${d.toLocaleString()} 2D events`}
+              >
+                {d >= 1000 ? `${d / 1000}k` : d}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

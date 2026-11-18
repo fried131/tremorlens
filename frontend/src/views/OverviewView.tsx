@@ -70,16 +70,32 @@ export const OverviewView: React.FC = () => {
   const [isResetting, setIsResetting] = useState<boolean>(false);
   const [resetNotification, setResetNotification] = useState<string | null>(null);
 
-  // Map Synchronization State
+  // Map Synchronization & Density State (500, 1000, 2500, 5000, 10000)
+  const [densityLimit, setDensityLimit] = useState<number>(1000);
   const [isSyncingMap, setIsSyncingMap] = useState<boolean>(false);
   const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const handleDensityChange = async (newLimit: number) => {
+    setDensityLimit(newLimit);
+    setIsSyncingMap(true);
+    try {
+      const res = await fetchEvents({ pageSize: newLimit, minMag: 4.5, sortBy: 'time', sortDir: 'desc' });
+      setRecentEvents(res.items || []);
+      setSyncToast(`Density updated: ${res.items?.length || 0} events loaded.`);
+      setTimeout(() => setSyncToast(null), 3000);
+    } catch (err) {
+      console.error('Failed to change event density', err);
+    } finally {
+      setIsSyncingMap(false);
+    }
+  };
 
   const handleSyncMapWithCapturedData = async () => {
     setIsSyncingMap(true);
     try {
       clearAllMapCaches();
       const [eventsRes, kpiRes] = await Promise.all([
-        fetchEvents({ pageSize: 500, minMag: 4.5, sortBy: 'time', sortDir: 'desc' }),
+        fetchEvents({ pageSize: densityLimit, minMag: 4.5, sortBy: 'time', sortDir: 'desc' }),
         fetchKPIs().catch(() => null),
       ]);
       setRecentEvents(eventsRes.items || []);
@@ -110,7 +126,7 @@ export const OverviewView: React.FC = () => {
     try {
       const [kpiData, eventsData] = await Promise.all([
         fetchKPIs(),
-        fetchEvents({ pageSize: 150, minMag: 4.5 }),
+        fetchEvents({ pageSize: densityLimit, minMag: 4.5, sortBy: 'time', sortDir: 'desc' }),
       ]);
       setKpis(kpiData);
       setRecentEvents(eventsData.items);
@@ -1067,6 +1083,26 @@ export const OverviewView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto font-mono text-xs">
+            {/* Event Density Options (500, 1000, 2500, 5000, Max 10k) */}
+            <div className="flex items-center space-x-1 bg-[#151A17] p-1 rounded-xl border border-[#232F26]">
+              <span className="text-[#A1AAA1] text-[10px] uppercase font-bold px-1.5 hidden md:inline">Density:</span>
+              {[500, 1000, 2500, 5000, 10000].map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => handleDensityChange(count)}
+                  className={`px-2 py-1 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                    densityLimit === count
+                      ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
+                      : 'text-[#A1AAA1] hover:text-white'
+                  }`}
+                  title={`Plot up to ${count === 10000 ? '10,000 (Max)' : count.toLocaleString()} events`}
+                >
+                  {count === 10000 ? 'Max (10k)' : count >= 1000 ? `${count / 1000}k` : count}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={handleSyncMapWithCapturedData}
@@ -1075,7 +1111,7 @@ export const OverviewView: React.FC = () => {
               title="Synchronize 2D Map & 3D Globe with latest captured earthquake events from Neon DB"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingMap ? 'animate-spin' : ''}`} />
-              <span className="font-semibold">Sync Map with Latest Captured Data</span>
+              <span className="font-semibold hidden sm:inline">Sync Map</span>
             </button>
 
             <div className="bg-[#151A17] p-1 rounded-xl border border-[#232F26] flex items-center space-x-1">
@@ -1128,6 +1164,8 @@ export const OverviewView: React.FC = () => {
               onSelectEvent={setSelectedEvent}
               selectedEvent={selectedEvent}
               autoRotateDefault={true}
+              densityLimit={densityLimit}
+              onDensityChange={handleDensityChange}
             />
           ) : (
             <EarthquakeMap
@@ -1136,6 +1174,8 @@ export const OverviewView: React.FC = () => {
               selectedEvent={selectedEvent}
               center={[20, 15]}
               zoom={2}
+              densityLimit={densityLimit}
+              onDensityChange={handleDensityChange}
             />
           )}
         </div>

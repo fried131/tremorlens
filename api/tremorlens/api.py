@@ -287,7 +287,7 @@ def get_global_kpis() -> dict[str, Any]:
 @app.get("/api/events")
 def get_events(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=1000),
+    page_size: int = Query(50, ge=1, le=25000),
     min_mag: Optional[float] = Query(None),
     max_mag: Optional[float] = Query(None),
     min_depth: Optional[float] = Query(None),
@@ -361,24 +361,41 @@ def get_events(
         offset = (page - 1) * page_size
         query = query.offset(offset).limit(page_size)
 
-        rows = session.execute(query).scalars().all()
+        # Ultra-fast lightweight column-tuple selection for maximum throughput without ORM overhead
+        fast_query = query.with_only_columns(
+            EventClean.id,
+            EventClean.usgs_id,
+            EventClean.emsc_id,
+            EventClean.time,
+            EventClean.latitude,
+            EventClean.longitude,
+            EventClean.depth,
+            EventClean.magnitude,
+            EventClean.source_label,
+            EventClean.time_diff_s,
+            EventClean.dist_km,
+            EventClean.mag_diff,
+            EventClean.region,
+            EventClean.is_default_depth,
+        )
+        rows = session.execute(fast_query).all()
 
         items = [
             {
-                "id": r.id,
-                "usgs_id": r.usgs_id,
-                "emsc_id": r.emsc_id,
-                "time": r.time.isoformat() if r.time else None,
-                "latitude": r.latitude,
-                "longitude": r.longitude,
-                "depth": r.depth,
-                "magnitude": r.magnitude,
-                "source_label": r.source_label,
-                "time_diff_s": r.time_diff_s,
-                "dist_km": r.dist_km,
-                "mag_diff": r.mag_diff,
-                "region": r.region,
-                "is_default_depth": r.is_default_depth,
+                "id": r[0],
+                "usgs_id": r[1],
+                "emsc_id": r[2],
+                "time": r[3].isoformat() if r[3] else None,
+                "latitude": float(r[4]),
+                "longitude": float(r[5]),
+                "depth": float(r[6]),
+                "magnitude": float(r[7]),
+                "source_label": str(r[8]),
+                "time_diff_s": float(r[9]) if r[9] is not None else None,
+                "dist_km": float(r[10]) if r[10] is not None else None,
+                "mag_diff": float(r[11]) if r[11] is not None else None,
+                "region": str(r[12] or "Epicenter")[:64],
+                "is_default_depth": bool(r[13]),
             }
             for r in rows
         ]

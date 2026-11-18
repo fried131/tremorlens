@@ -50,23 +50,25 @@ export const GlobalMapView: React.FC = () => {
   const [startDate, setStartDate] = useState<string>('1996-01-01');
   const [endDate, setEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
 
-  // Map Sync state
+  // Map Sync & Density state
+  const [densityLimit, setDensityLimit] = useState<number>(1000);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncToast, setSyncToast] = useState<string | null>(null);
 
   // Fast single-request data loader with memory caching and pool accumulation
   const loadData = useCallback(
-    async (options?: { start?: string; end?: string; forceRefresh?: boolean }) => {
+    async (options?: { start?: string; end?: string; forceRefresh?: boolean; pageSize?: number }) => {
       const start = options?.start ?? startDate;
       const end = options?.end ?? endDate;
       const forceRefresh = options?.forceRefresh ?? false;
+      const pageSize = options?.pageSize ?? densityLimit;
 
       setLoading(true);
       try {
         const res = await fetchFastMapEvents({
           startDate: start,
           endDate: end,
-          pageSize: 1000,
+          pageSize,
           minMag: 4.5,
           forceRefresh,
         });
@@ -89,8 +91,16 @@ export const GlobalMapView: React.FC = () => {
         setLoading(false);
       }
     },
-    [startDate, endDate]
+    [startDate, endDate, densityLimit]
   );
+
+  const handleDensityChange = async (newLimit: number) => {
+    setDensityLimit(newLimit);
+    clearAllMapCaches();
+    await loadData({ forceRefresh: true, pageSize: newLimit });
+    setSyncToast(`Plotting up to ${newLimit === 10000 ? '10,000 (Max)' : newLimit.toLocaleString()} events.`);
+    setTimeout(() => setSyncToast(null), 3500);
+  };
 
   const handleSyncMapWithCapturedData = async () => {
     setIsSyncing(true);
@@ -274,6 +284,26 @@ export const GlobalMapView: React.FC = () => {
             <option value="hindu_kush">Pakistan / Hindu Kush</option>
             <option value="pacific">Ring of Fire (Pacific)</option>
           </select>
+
+          {/* Event Density Selector (500, 1000, 2500, 5000, Max) */}
+          <div className="flex items-center space-x-1 bg-[#151A17] p-1 rounded-xl border border-[#232F26]">
+            <span className="text-[#A1AAA1] text-[10px] uppercase font-bold px-1.5 hidden xl:inline">Events:</span>
+            {[500, 1000, 2500, 5000, 10000].map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => handleDensityChange(count)}
+                className={`px-2 py-1 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                  densityLimit === count
+                    ? 'bg-[#D7FF52] text-[#090C0B] font-bold shadow-[0_0_8px_rgba(215,255,82,0.3)]'
+                    : 'text-[#A1AAA1] hover:text-white'
+                }`}
+                title={`Render up to ${count === 10000 ? '10,000 (Max)' : count.toLocaleString()} events`}
+              >
+                {count === 10000 ? 'Max (10k)' : count >= 1000 ? `${count / 1000}k` : count}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Right Info & Refresh & Sync Map */}
@@ -323,6 +353,8 @@ export const GlobalMapView: React.FC = () => {
             selectedEvent={selectedEvent}
             onSelectEvent={setSelectedEvent}
             zoom={2}
+            densityLimit={densityLimit}
+            onDensityChange={handleDensityChange}
           />
         )}
 
@@ -333,6 +365,8 @@ export const GlobalMapView: React.FC = () => {
             selectedEvent={selectedEvent}
             autoRotateDefault={false}
             visibleCount={isReplaying ? visibleCount : undefined}
+            densityLimit={densityLimit}
+            onDensityChange={handleDensityChange}
           />
         )}
 
@@ -347,6 +381,8 @@ export const GlobalMapView: React.FC = () => {
                 selectedEvent={selectedEvent}
                 onSelectEvent={setSelectedEvent}
                 zoom={1.5}
+                densityLimit={densityLimit}
+                onDensityChange={handleDensityChange}
               />
             </div>
             <div className="w-full h-full relative">
@@ -359,6 +395,8 @@ export const GlobalMapView: React.FC = () => {
                 selectedEvent={selectedEvent}
                 autoRotateDefault={false}
                 visibleCount={isReplaying ? visibleCount : undefined}
+                densityLimit={densityLimit}
+                onDensityChange={handleDensityChange}
               />
             </div>
           </div>

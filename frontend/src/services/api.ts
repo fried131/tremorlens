@@ -98,7 +98,9 @@ export async function fetchFastMapEvents(params: {
   } = params;
   const cacheKey = `${minMag}_${maxMag || ''}_${region || ''}_${sourceLabel || ''}_${startDate || ''}_${endDate || ''}_${pageSize}`;
 
-  if (!forceRefresh && mapEventsCache.has(cacheKey)) {
+  if (forceRefresh) {
+    mapEventsCache.delete(cacheKey);
+  } else if (mapEventsCache.has(cacheKey)) {
     const cached = mapEventsCache.get(cacheKey)!;
     if (cached.items.length > 0 && Date.now() - cached.timestamp < 180000) {
       return { items: cached.items, total: cached.total };
