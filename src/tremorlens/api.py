@@ -645,7 +645,25 @@ def get_pakistan_intelligence() -> dict[str, Any]:
                     {"name": "2015 Hindu Kush Deep Event", "magnitude": 7.5, "date": "2015-10-26", "depth_km": 210.0, "fatalities": "~399", "fault": "Intermediate Mantle Slab"},
                     {"name": "2019 Mirpur (AJK)", "magnitude": 5.8, "date": "2019-09-24", "depth_km": 10.0, "fatalities": "~40", "fault": "Upper Jhelum / Main Frontal Thrust"},
                 ],
-                "events": [e.to_dict() for e in pk_events],
+                "events": [
+                    {
+                        "id": e.id,
+                        "usgs_id": e.usgs_id,
+                        "emsc_id": e.emsc_id,
+                        "time": e.time.isoformat() if e.time else None,
+                        "latitude": float(e.latitude),
+                        "longitude": float(e.longitude),
+                        "depth": float(e.depth),
+                        "magnitude": float(e.magnitude),
+                        "source_label": str(e.source_label),
+                        "time_diff_s": float(e.time_diff_s) if e.time_diff_s is not None else None,
+                        "dist_km": float(e.dist_km) if e.dist_km is not None else None,
+                        "mag_diff": float(e.mag_diff) if e.mag_diff is not None else None,
+                        "region": str(e.region or "Pakistan / Hindu Kush"),
+                        "is_default_depth": bool(e.is_default_depth),
+                    }
+                    for e in pk_events
+                ],
             }
 
     # Reference scientific distribution for Pakistan if query is empty
