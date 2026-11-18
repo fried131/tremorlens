@@ -336,6 +336,29 @@ export const OverviewView: React.FC = () => {
             allLogs = [...allLogs, ...winResult.logs];
           }
 
+          // Live synchronization of 2D Map & 3D Globe with newly captured events!
+          if (winResult.events && Array.isArray(winResult.events) && winResult.events.length > 0) {
+            setRecentEvents((prev) => {
+              const existingIds = new Set(prev.map((e) => String(e.id)));
+              const newItems = (winResult.events as Earthquake[]).filter((e) => !existingIds.has(String(e.id)));
+              if (newItems.length === 0) return prev;
+              // Prepend newly captured events to the front so the 2D Map, 3D Globe, and Telemetry Table display them immediately
+              return [...newItems, ...prev].slice(0, 350);
+            });
+          }
+
+          // Real-time zero-latency update of top KPI counters
+          if (winResult.records_loaded_clean && winResult.records_loaded_clean > 0) {
+            setKpis((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    total_earthquakes: prev.total_earthquakes + winResult.records_loaded_clean,
+                  }
+                : prev
+            );
+          }
+
           setCaptureStatus({
             is_running: !cancelCaptureRef.current,
             cancel_requested: cancelCaptureRef.current,
@@ -378,6 +401,9 @@ export const OverviewView: React.FC = () => {
             }
           : null
       );
+
+      // Asynchronous non-blocking KPI update to guarantee 100% database match without capture delay
+      fetchKPIs().then(setKpis).catch(() => {});
     } catch (err: any) {
       setCaptureError(err?.message || 'Failed to start ingestion process');
       setIsCapturing(false);
@@ -392,6 +418,7 @@ export const OverviewView: React.FC = () => {
     setCaptureActionLoading(true);
     try {
       await stopDataCapture();
+      fetchKPIs().then(setKpis).catch(() => {});
     } catch (_) {
     } finally {
       setCaptureActionLoading(false);
@@ -922,12 +949,20 @@ export const OverviewView: React.FC = () => {
       <div id="live-map-section" className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-white flex items-center space-x-2">
-              <Globe2 className="w-5 h-5 text-[#D7FF52]" />
-              <span>Interactive Global Surveillance Preview</span>
-            </h2>
-            <p className="text-xs text-[#A1AAA1]">
-              Synchronized 3D WebGL Globe & 2D Leaflet Dark Matter projection rendered with real Neon PostgreSQL events.
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base sm:text-lg font-bold text-white flex items-center space-x-2">
+                <Globe2 className="w-5 h-5 text-[#D7FF52]" />
+                <span>Interactive Global Surveillance Preview</span>
+              </h2>
+              {isCapturing && (
+                <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D7FF52]/15 text-[#D7FF52] border border-[#D7FF52]/40 animate-pulse flex items-center space-x-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D7FF52] animate-ping" />
+                  <span>LIVE CAPTURE SYNC</span>
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#A1AAA1] mt-0.5">
+              Synchronized 3D WebGL Globe & 2D Leaflet Dark Matter projection rendered with real Neon PostgreSQL events ({recentEvents.length} active events plotted).
             </p>
           </div>
 

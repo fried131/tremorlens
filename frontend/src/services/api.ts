@@ -439,6 +439,7 @@ export async function executeCaptureWindow(params: {
   records_matched: number;
   records_rejected: number;
   logs: Array<{ timestamp: string; level: string; tag: string; message: string }>;
+  events?: Earthquake[];
 }> {
   const res = await fetch(`${API_BASE}/ingest/window`, {
     method: 'POST',

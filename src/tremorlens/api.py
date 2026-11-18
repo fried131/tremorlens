@@ -1301,6 +1301,26 @@ def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[s
 
     add_log("SUCCESS", "PERSISTED", f"Batch saved: +{inserted_count} reconciled clean events safely committed to Neon PostgreSQL.")
 
+    # Lightweight serialization of top captured events for real-time 2D/3D map synchronization
+    sample_events = []
+    if not reconciled_df.empty:
+        top_df = reconciled_df.sort_values(by="magnitude", ascending=False).head(120)
+        for _, row in top_df.iterrows():
+            t_val = row["time"]
+            t_str = t_val.isoformat() if hasattr(t_val, "isoformat") else str(t_val)
+            ev_id = str(row.get("usgs_id") or row.get("emsc_id") or f"rec_{t_str}")
+            sample_events.append({
+                "id": ev_id,
+                "time": t_str,
+                "latitude": float(row["latitude"]),
+                "longitude": float(row["longitude"]),
+                "depth": float(row["depth"]),
+                "magnitude": float(row["magnitude"]),
+                "source_label": str(row.get("source_label", "both")),
+                "region": str(row.get("region") or "Epicenter")[:64],
+                "is_default_depth": bool(row.get("is_default_depth", False)),
+            })
+
     # Update in-memory state
     state = global_ingest_state
     with state.lock:
@@ -1327,6 +1347,7 @@ def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[s
         "records_matched": both_count,
         "records_rejected": rejected_count,
         "logs": logs,
+        "events": sample_events,
     }
 
 
