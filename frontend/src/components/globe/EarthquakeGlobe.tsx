@@ -70,6 +70,8 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
 
   // Interaction tracking refs
   const isDraggingRef = useRef<boolean>(false);
+  const dragStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const hasDraggedRef = useRef<boolean>(false);
   const previousMousePositionRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const rotationVelocityRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const targetCameraDistanceRef = useRef<number>(240);
@@ -579,6 +581,8 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   // Pointer Interaction Handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     isDraggingRef.current = true;
+    hasDraggedRef.current = false;
+    dragStartPosRef.current = { x: e.clientX, y: e.clientY };
     previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
     setAutoRotate(false);
   };
@@ -587,6 +591,16 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
     if (isDraggingRef.current && globeGroupRef.current) {
       const deltaX = e.clientX - previousMousePositionRef.current.x;
       const deltaY = e.clientY - previousMousePositionRef.current.y;
+
+      const totalDist = Math.hypot(
+        e.clientX - dragStartPosRef.current.x,
+        e.clientY - dragStartPosRef.current.y
+      );
+      if (totalDist > 4) {
+        hasDraggedRef.current = true;
+        setHoveredEvent(null);
+        setHoverPosition(null);
+      }
 
       globeGroupRef.current.rotation.y += deltaX * 0.0055;
       globeGroupRef.current.rotation.x += deltaY * 0.0055;
@@ -604,6 +618,12 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
       };
 
       previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
+    }
+
+    // Suppress raycast hover while actively dragging the globe to prevent accidental point selection
+    if (isDraggingRef.current || hasDraggedRef.current) {
+      if (containerRef.current) containerRef.current.style.cursor = 'grabbing';
+      return;
     }
 
     // Raycast detection for hover tooltip
@@ -638,6 +658,10 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
 
   const handleMouseUp = () => {
     isDraggingRef.current = false;
+    if (containerRef.current) containerRef.current.style.cursor = 'grab';
+    setTimeout(() => {
+      hasDraggedRef.current = false;
+    }, 120);
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -650,6 +674,10 @@ export const EarthquakeGlobe: React.FC<EarthquakeGlobeProps> = ({
   };
 
   const handleClick = (e: React.MouseEvent) => {
+    // If the user was dragging/rotating the globe, suppress opening event detail drawer
+    if (hasDraggedRef.current) {
+      return;
+    }
     if (hoveredEvent) {
       onSelectEvent(hoveredEvent);
     }

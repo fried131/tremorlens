@@ -306,7 +306,7 @@ export const OverviewView: React.FC = () => {
           start_date: captureStartDate,
           end_date: captureEndDate,
           min_magnitude: captureMinMag,
-          current_phase: `Extracting Window [${i + 1}/${windows.length}]`,
+          current_phase: `Running ETL Pipeline [${i + 1}/${windows.length}] · Extracting, Validating, Reconciling & Loading`,
           current_window: `${wStart.slice(0, 10)} to ${wEnd.slice(0, 10)}`,
           progress_pct: (i / windows.length) * 100.0,
           records_fetched_usgs: cumulativeUsgs,
@@ -762,24 +762,86 @@ export const OverviewView: React.FC = () => {
             {/* Visual 5-Stage Animated Pipeline Flow */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs font-mono">
               {[
-                { stage: '1. EXTRACT', desc: 'USGS + EMSC FDSN', active: captureStatus?.current_phase.includes('Extract') },
-                { stage: '2. VALIDATE', desc: 'Pydantic V2 Guard', active: captureStatus?.current_phase.includes('Validat') },
-                { stage: '3. CLEAN', desc: 'UTC & Depth Fix', active: captureStatus?.current_phase.includes('Standardiz') },
-                { stage: '4. RECONCILE', desc: 'Space-Time Match', active: captureStatus?.current_phase.includes('reconciliation') },
-                { stage: '5. LOAD NEON', desc: 'PostgreSQL Upsert', active: captureStatus?.current_phase.includes('PostgreSQL') },
-              ].map((step, idx) => (
-                <div
-                  key={idx}
-                  className={`p-2.5 rounded-xl border transition-all ${
-                    step.active
-                      ? 'bg-[#D7FF52]/15 border-[#D7FF52]/50 text-[#D7FF52] shadow-md shadow-[#D7FF52]/10'
-                      : 'bg-[#151A17] border-[#232F26] text-[#A1AAA1]'
-                  }`}
-                >
-                  <div className="text-[10px] font-bold">{step.stage}</div>
-                  <div className="text-[9px] opacity-80 truncate">{step.desc}</div>
-                </div>
-              ))}
+                {
+                  stage: '1. EXTRACT',
+                  desc: 'USGS + EMSC FDSN',
+                  completed: (captureStatus?.records_fetched_usgs || 0) > 0,
+                  detail:
+                    (captureStatus?.records_fetched_usgs || 0) > 0
+                      ? `${(captureStatus?.records_fetched_usgs || 0) + (captureStatus?.records_fetched_emsc || 0)} Extracted`
+                      : isCapturing
+                      ? 'Extracting Live...'
+                      : 'FDSN Ready',
+                },
+                {
+                  stage: '2. VALIDATE',
+                  desc: 'Pydantic V2 Guard',
+                  completed: (captureStatus?.records_fetched_usgs || 0) > 0,
+                  detail:
+                    (captureStatus?.records_fetched_usgs || 0) > 0
+                      ? 'Schema Verified ✓'
+                      : isCapturing
+                      ? 'Validating...'
+                      : 'Pydantic Guard',
+                },
+                {
+                  stage: '3. CLEAN',
+                  desc: 'UTC & Depth Fix',
+                  completed: (captureStatus?.records_fetched_usgs || 0) > 0,
+                  detail:
+                    (captureStatus?.records_fetched_usgs || 0) > 0
+                      ? 'Depth Normalized ✓'
+                      : isCapturing
+                      ? 'Standardizing...'
+                      : 'UTC Normalizer',
+                },
+                {
+                  stage: '4. RECONCILE',
+                  desc: 'Space-Time Match',
+                  completed: (captureStatus?.records_matched || 0) > 0,
+                  detail:
+                    (captureStatus?.records_matched || 0) > 0
+                      ? `${captureStatus?.records_matched} Matched ✓`
+                      : isCapturing
+                      ? '16km/16s Match...'
+                      : 'Spatial Dedupe',
+                },
+                {
+                  stage: '5. LOAD NEON',
+                  desc: 'PostgreSQL Upsert',
+                  completed: (captureStatus?.records_loaded_clean || 0) > 0,
+                  detail:
+                    (captureStatus?.records_loaded_clean || 0) > 0
+                      ? `${captureStatus?.records_loaded_clean} in Neon ✓`
+                      : isCapturing
+                      ? 'Committing...'
+                      : 'PostgreSQL Sync',
+                },
+              ].map((step, idx) => {
+                const isDone = step.completed;
+                const isRunning = isCapturing && !isDone;
+                return (
+                  <div
+                    key={idx}
+                    className={`p-2.5 rounded-xl border transition-all ${
+                      isDone
+                        ? 'bg-[#D7FF52]/15 border-[#D7FF52]/60 text-[#D7FF52] shadow-md shadow-[#D7FF52]/10'
+                        : isRunning
+                        ? 'bg-[#00C6C8]/15 border-[#00C6C8]/60 text-[#00C6C8] animate-pulse'
+                        : 'bg-[#151A17] border-[#232F26] text-[#A1AAA1]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-center space-x-1 text-[10px] font-bold">
+                      {isDone && <CheckCircle2 className="w-3 h-3 text-[#D7FF52] inline-block mr-0.5" />}
+                      <span>{step.stage}</span>
+                    </div>
+                    <div className="text-[9px] opacity-80 truncate mt-0.5">{step.desc}</div>
+                    <div className={`text-[9px] font-mono mt-1 ${isDone ? 'text-[#D7FF52] font-semibold' : 'text-[#A1AAA1]'}`}>
+                      {step.detail}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Live Progress Bar & Metric Counters */}

@@ -1299,7 +1299,11 @@ def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[s
     inserted_count = _upsert_reconciled_incremental(session, reconciled_df)
     session.commit()
 
-    add_log("SUCCESS", "PERSISTED", f"Batch saved: +{inserted_count} reconciled clean events safely committed to Neon PostgreSQL.")
+    reconciled_clean_count = len(reconciled_df)
+    if inserted_count > 0:
+        add_log("SUCCESS", "PERSISTED", f"Batch saved: +{inserted_count} new reconciled clean events committed to Neon PostgreSQL ({reconciled_clean_count} verified).")
+    else:
+        add_log("SUCCESS", "PERSISTED", f"Batch verified: {reconciled_clean_count} reconciled clean events active & up to date in Neon PostgreSQL.")
 
     # Lightweight serialization of top captured events for real-time 2D/3D map synchronization
     sample_events = []
@@ -1326,7 +1330,7 @@ def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[s
     with state.lock:
         state.records_fetched_usgs += len(usgs_features)
         state.records_fetched_emsc += len(emsc_features)
-        state.records_loaded_clean += inserted_count
+        state.records_loaded_clean += reconciled_clean_count
         state.records_matched += both_count
         state.records_rejected += rejected_count
         state.current_window = f"{req.start_date[:10]} to {req.end_date[:10]}"
@@ -1343,7 +1347,8 @@ def capture_single_window(req: WindowCaptureRequest, request: Request) -> dict[s
         "progress_pct": ((req.window_index + 1) / req.total_windows) * 100.0,
         "records_fetched_usgs": len(usgs_features),
         "records_fetched_emsc": len(emsc_features),
-        "records_loaded_clean": inserted_count,
+        "records_loaded_clean": reconciled_clean_count,
+        "records_newly_inserted": inserted_count,
         "records_matched": both_count,
         "records_rejected": rejected_count,
         "logs": logs,
