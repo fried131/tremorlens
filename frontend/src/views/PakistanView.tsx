@@ -72,7 +72,7 @@ export const PakistanView: React.FC = () => {
             Pakistan & Hindu Kush Seismic Intelligence
           </h1>
           <p className="text-xs sm:text-sm text-[#A1AAA1] max-w-2xl mt-1 leading-relaxed">
-            Dedicated geodynamic monitoring of the Main Frontal Thrust, Chaman Fault System, Makran Subduction Zone, and Hindu Kush deep mantle slab.
+            Regional earthquake surveillance across Pakistan and the Hindu Kush.
           </p>
         </div>
 
@@ -170,7 +170,7 @@ export const PakistanView: React.FC = () => {
               <span>Pakistan Seismotectonic Regional Map</span>
             </h2>
             <p className="text-xs text-[#A1AAA1] font-mono mt-0.5">
-              Centered on Lat 30.5° N, Lon 69.5° E &middot; Chaman Strike-Slip, Main Boundary Thrust & Makran Trench
+              Fault surveillance: Chaman Strike-Slip, Main Boundary Thrust & Makran Trench
             </p>
           </div>
           <div className="flex items-center space-x-2 text-xs font-mono">
@@ -202,7 +202,7 @@ export const PakistanView: React.FC = () => {
           </div>
 
           <p className="text-xs text-[#A1AAA1] leading-relaxed">
-            The Hindu Kush seismic zone represents one of only two continental regions worldwide where deep earthquakes occur in the upper mantle (up to 250–300 km depth). Rather than oceanic subduction, this is caused by <strong>the tearing and necking of subducted continental lithosphere</strong> beneath the Pamir-Hindu Kush collision.
+            The Hindu Kush seismic zone produces deep earthquakes in the upper mantle between 150 km and 300 km depth.
           </p>
 
           <div className="grid grid-cols-2 gap-3.5 font-mono text-xs">
@@ -224,8 +224,8 @@ export const PakistanView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-200 leading-relaxed">
-            <strong>Geophysical Significance:</strong> Because Hindu Kush earthquakes are exceptionally deep, their seismic waves travel with minimal crustal attenuation, causing strong shaking over huge distances (e.g. felt strongly in Islamabad, Lahore, Kabul, and New Delhi).
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-200 leading-relaxed">
+            <strong>Wide Felt Area:</strong> Deep focal depths allow seismic waves to travel wide distances, felt strongly in Islamabad, Lahore, and Kabul.
           </div>
         </div>
 
@@ -279,10 +279,9 @@ export const PakistanView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[#090C0B] border border-[#232F26] text-xs text-[#A1AAA1] space-y-1.5 leading-relaxed">
-            <div className="text-[11px] font-bold text-[#D7FF52]">TremorLens Filtering Guarantee:</div>
+          <div className="p-3 rounded-xl bg-[#090C0B] border border-[#232F26] text-xs text-[#A1AAA1] leading-relaxed">
             <p className="text-[11px] text-[#A1AAA1]">
-              TremorLens flags all 10.0 km default records via <code className="text-[#D7FF52] bg-[#151A17] px-1 py-0.5 rounded border border-[#232F26]">is_default_depth = true</code>. Scientific models in the platform automatically exclude these imputed records when estimating seismogenic zone thickness and fault dip geometry.
+              <strong className="text-[#D7FF52]">10 km Filter:</strong> Records with unconstrained depths are flagged and excluded from depth-sensitive fault models.
             </p>
           </div>
         </div>
@@ -292,7 +291,7 @@ export const PakistanView: React.FC = () => {
       <div className="glass-panel p-6 rounded-2xl border border-[#232F26] bg-[#101412]/90 space-y-4 shadow-xl">
         <h3 className="text-sm sm:text-base font-bold text-white font-sans flex items-center space-x-2 border-b border-[#232F26] pb-3.5">
           <MapPin className="w-4 h-4 text-[#D7FF52]" />
-          <span>Provincial Seismicity Attribution (Coordinate-Bound Spatial Partition)</span>
+          <span>Provincial Earthquake Distribution</span>
         </h3>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 font-mono text-xs">
@@ -319,7 +318,7 @@ export const PakistanView: React.FC = () => {
       <div className="glass-panel p-6 rounded-2xl border border-[#232F26] bg-[#101412]/90 space-y-4 shadow-xl">
         <h3 className="text-sm sm:text-base font-bold text-white font-sans flex items-center space-x-2 border-b border-[#232F26] pb-3.5">
           <Calendar className="w-4 h-4 text-red-400" />
-          <span>Significant Historical Earthquakes in Pakistan History</span>
+          <span>Major Historical Earthquakes in Pakistan</span>
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 font-mono text-xs">

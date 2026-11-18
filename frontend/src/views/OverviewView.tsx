@@ -509,10 +509,10 @@ export const OverviewView: React.FC = () => {
             <span className="font-semibold tracking-wider">TREMORLENS GEODETIC INTELLIGENCE</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-sans">
-            Global Seismic Intelligence & Pipeline Hub
+            Global Seismic Intelligence
           </h1>
           <p className="text-xs sm:text-sm text-[#A1AAA1] max-w-2xl mt-1 leading-relaxed">
-            Real-time cross-reconciliation of USGS FDSN and EMSC SeismicPortal catalogues stored directly in Neon PostgreSQL.
+            Real-time global earthquake monitoring and live data capture.
           </p>
         </div>
 
@@ -592,7 +592,7 @@ export const OverviewView: React.FC = () => {
                 )}
               </div>
               <p className="text-xs text-[#A1AAA1] mt-0.5">
-                Capture live seismicity from USGS & EMSC APIs for custom windows. Stopping gracefully commits all captured events.
+                Capture live earthquake data from USGS and EMSC APIs for any date window.
               </p>
             </div>
           </div>
@@ -1078,7 +1078,7 @@ export const OverviewView: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-[#A1AAA1] mt-0.5">
-              Synchronized 3D WebGL Globe & 2D Leaflet Dark Matter projection rendered with real Neon PostgreSQL events ({recentEvents.length} active events plotted).
+              Interactive 2D map and 3D globe visualization ({recentEvents.length} events plotted).
             </p>
           </div>
 
@@ -1188,10 +1188,10 @@ export const OverviewView: React.FC = () => {
           <div className="flex items-center justify-between border-b border-[#232F26] pb-3.5">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-white">
-                Live Reconciled Earthquake Telemetry Feed
+                Latest Earthquakes
               </h3>
               <p className="text-xs text-[#A1AAA1]">
-                Latest verified seismic events recorded in Neon PostgreSQL
+                Recent recorded earthquakes from USGS and EMSC
               </p>
             </div>
             <span className="text-xs font-mono text-[#D7FF52]">
@@ -1302,10 +1302,9 @@ export const OverviewView: React.FC = () => {
             ))}
           </div>
 
-          <div className="pt-3 border-t border-[#232F26] text-xs text-[#A1AAA1] space-y-2">
-            <p className="font-sans font-semibold text-white text-[11px]">Seismotectonic Intelligence:</p>
+          <div className="pt-3 border-t border-[#232F26] text-xs text-[#A1AAA1]">
             <p className="text-[11px] leading-relaxed text-[#A1AAA1]">
-              Over 60% of global M &ge; 4.5 earthquake hypocenters occur along the subducting trenches of the Pacific Ring of Fire, while the Hindu Kush zone in Central Asia accounts for the highest density of deep continental mantle earthquakes (&gt;150 km).
+              Most global seismic activity concentrates along the Pacific Ring of Fire and the Hindu Kush convergence zone.
             </p>
           </div>
         </div>

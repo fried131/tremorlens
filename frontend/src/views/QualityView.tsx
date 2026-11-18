@@ -189,13 +189,13 @@ export const QualityView: React.FC = () => {
         <div>
           <div className="flex items-center space-x-2 text-xs font-mono text-[#D7FF52] mb-1.5">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span className="font-semibold tracking-wider uppercase">Data Quality, Telemetry & Quarantine Audit</span>
+            <span className="font-semibold tracking-wider uppercase">Data Quality & Validation</span>
           </div>
           <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white font-sans tracking-tight">
-            Data Quality & Reconciliation Engine
+            Data Quality & Reconciliation
           </h1>
           <p className="text-xs sm:text-sm text-[#A1AAA1] max-w-3xl mt-1 leading-relaxed">
-            Continuous real-time auditing of schema conformance, USGS vs EMSC spatial-temporal reconciliation variance, 10 km nominal depth ratio, coordinate bounds, and quarantined payload inspection.
+            Live schema validation, cross-source reconciliation, and quarantine monitoring.
           </p>
         </div>
 
@@ -413,12 +413,9 @@ export const QualityView: React.FC = () => {
             <Badge variant="amber">31.0% NOMINAL</Badge>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-[#E2E8F0] leading-relaxed">
-            <p className="font-semibold text-amber-300 mb-1">
-              Why do seismological agencies assign 10.0 km as a default depth?
-            </p>
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-[#E2E8F0] leading-relaxed">
             <p className="text-[11px] text-[#A1AAA1]">
-              When seismic station density is low or the azimuthal gap exceeds 180°, focal depth cannot be mathematically decoupled from the origin time during phase arrival inversion. Rather than fabricating a depth, USGS and EMSC assign a nominal fixed crustal depth of 10.0 km.
+              <strong className="text-amber-300">Default Depth (10 km):</strong> Assigned by seismic networks when local station coverage is limited.
             </p>
           </div>
 
@@ -713,13 +710,13 @@ export const QualityView: React.FC = () => {
         <div className="flex items-center justify-between pb-3.5 border-b border-[#232F26]">
           <h3 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 text-amber-400" />
-            <span>Quarantine Payload Inspector & Non-Silent Rejection Taxonomy</span>
+            <span>Quarantined Records</span>
           </h3>
-          <Badge variant="amber">ZERO SILENT LOSS</Badge>
+          <Badge variant="amber">QUARANTINE AUDIT</Badge>
         </div>
 
         <p className="text-xs text-[#A1AAA1]">
-          Antigravity ETL operates under a zero-silent-drop contract. Whenever an external agency payload violates physical bounds or schema rules, it is quarantined to the <code className="text-[#D7FF52]">rejected_records</code> audit table with full error context.
+          Invalid payloads that fail schema validation are stored in the <code className="text-[#D7FF52]">rejected_records</code> table.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
