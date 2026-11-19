@@ -3,7 +3,7 @@ import { NavigationTab } from './types';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
 import { SecuritySettingsModal } from './components/common/SecuritySettingsModal';
-import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession, isSiteUnlocked, lockSiteAccess } from './services/api';
+import { fetchHealth, fetchKPIs, getAuthUser, clearAuthSession, isSiteUnlocked, lockSiteAccess, isSiteProtectionEnabled, fetchSecurityConfig } from './services/api';
 
 // Views
 import { SiteGateView } from './views/SiteGateView';
@@ -31,9 +31,19 @@ export const App: React.FC = () => {
   const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
 
   const handleLockSite = () => {
-    lockSiteAccess();
-    setIsSiteAuthenticated(false);
+    if (isSiteProtectionEnabled()) {
+      lockSiteAccess();
+      setIsSiteAuthenticated(false);
+    }
   };
+
+  useEffect(() => {
+    fetchSecurityConfig().then((cfg) => {
+      if (!cfg.site_password_enabled) {
+        setIsSiteAuthenticated(true);
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const handleAuth = () => {

@@ -313,6 +313,11 @@ export const SITE_PROTECTION_ENABLED_KEY = 'tremorlens_site_protection_enabled';
 export const OPERATOR_PROTECTION_ENABLED_KEY = 'tremorlens_operator_protection_enabled';
 export const DEFAULT_OPERATOR_TOKEN = 'tlen_auth_ronaldo_messi9899_2026';
 
+export interface SecurityConfig {
+  site_password_enabled: boolean;
+  operator_password_enabled: boolean;
+}
+
 export function isSiteProtectionEnabled(): boolean {
   try {
     const val = localStorage.getItem(SITE_PROTECTION_ENABLED_KEY);
@@ -320,18 +325,6 @@ export function isSiteProtectionEnabled(): boolean {
   } catch {
     return true;
   }
-}
-
-export function setSiteProtectionEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, enabled ? 'true' : 'false');
-    if (!enabled) {
-      unlockSiteAccess();
-    } else {
-      lockSiteAccess();
-    }
-    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
-  } catch {}
 }
 
 export function isOperatorProtectionEnabled(): boolean {
@@ -343,14 +336,59 @@ export function isOperatorProtectionEnabled(): boolean {
   }
 }
 
-export function setOperatorProtectionEnabled(enabled: boolean): void {
+export async function fetchSecurityConfig(): Promise<SecurityConfig> {
   try {
-    localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, enabled ? 'true' : 'false');
-    if (enabled) {
-      clearAuthSession();
+    const res = await fetch(`${API_BASE}/security/config`);
+    if (res.ok) {
+      const data: SecurityConfig = await res.json();
+      localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, data.site_password_enabled ? 'true' : 'false');
+      localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, data.operator_password_enabled ? 'true' : 'false');
+      if (!data.site_password_enabled) {
+        localStorage.setItem(SITE_GATE_STORAGE_KEY, 'true');
+      }
+      window.dispatchEvent(new Event('tremorlens_security_config_changed'));
+      return data;
     }
-    window.dispatchEvent(new Event('tremorlens_security_config_changed'));
-  } catch {}
+  } catch (err) {
+    console.warn('Failed to fetch security config from backend', err);
+  }
+  return {
+    site_password_enabled: isSiteProtectionEnabled(),
+    operator_password_enabled: isOperatorProtectionEnabled(),
+  };
+}
+
+export async function updateSecurityConfig(payload: {
+  site_password_enabled?: boolean;
+  operator_password_enabled?: boolean;
+  password: string;
+}): Promise<SecurityConfig> {
+  const res = await fetch(`${API_BASE}/security/config`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Authentication failed: Incorrect password.' }));
+    throw new Error(err.detail || 'Authentication failed: Incorrect password. Only authorized administrators can update security settings.');
+  }
+
+  const data: SecurityConfig = await res.json();
+  if (data.site_password_enabled !== undefined) {
+    localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, data.site_password_enabled ? 'true' : 'false');
+    if (!data.site_password_enabled) {
+      localStorage.setItem(SITE_GATE_STORAGE_KEY, 'true');
+    } else {
+      localStorage.removeItem(SITE_GATE_STORAGE_KEY);
+    }
+  }
+  if (data.operator_password_enabled !== undefined) {
+    localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, data.operator_password_enabled ? 'true' : 'false');
+  }
+
+  window.dispatchEvent(new Event('tremorlens_security_config_changed'));
+  return data;
 }
 
 export function isSiteUnlocked(): boolean {

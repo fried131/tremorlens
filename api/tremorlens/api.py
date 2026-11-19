@@ -135,8 +135,69 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class SecurityConfigUpdate(BaseModel):
+    password: str
+    site_password_enabled: bool | None = None
+    operator_password_enabled: bool | None = None
+
+
+def init_security_table(session: Session) -> None:
+    session.execute(
+        text(
+            """
+        CREATE TABLE IF NOT EXISTS security_config (
+            key VARCHAR(64) PRIMARY KEY,
+            value VARCHAR(32) NOT NULL,
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+        )
+    )
+    session.commit()
+
+
+def get_security_setting(key: str, default: bool = True) -> bool:
+    try:
+        with get_db_session() as session:
+            init_security_table(session)
+            res = session.execute(
+                text("SELECT value FROM security_config WHERE key = :k"), {"k": key}
+            ).scalar()
+            if res is not None:
+                return str(res).strip().lower() == "true"
+            session.execute(
+                text("INSERT INTO security_config (key, value) VALUES (:k, :v) ON CONFLICT (key) DO NOTHING"),
+                {"k": key, "v": "true" if default else "false"},
+            )
+            session.commit()
+            return default
+    except Exception as exc:
+        logger.warning(f"Failed to fetch security setting {key}: {exc}")
+        return default
+
+
+def set_security_setting(key: str, value: bool) -> None:
+    with get_db_session() as session:
+        init_security_table(session)
+        session.execute(
+            text(
+                """
+            INSERT INTO security_config (key, value, updated_at)
+            VALUES (:k, :v, CURRENT_TIMESTAMP)
+            ON CONFLICT (key) DO UPDATE
+            SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP
+            """
+            ),
+            {"k": key, "v": "true" if value else "false"},
+        )
+        session.commit()
+
+
 def verify_operator_token(request: Request) -> bool:
     """Validate Bearer token, custom header, or Basic Auth for ronaldo:messi9899."""
+    if not get_security_setting("operator_password_enabled", default=True):
+        return True
+
     token_hdr = request.headers.get("x-tremorlens-auth")
     if token_hdr and token_hdr.strip() == OPERATOR_TOKEN:
         return True
@@ -167,9 +228,58 @@ SITE_GATE_USER = "bugatti"
 SITE_GATE_PASS = "microchironn0"
 
 
+@app.get("/api/security/config")
+def get_security_config() -> dict[str, Any]:
+    """Fetch current site and operator password protection settings."""
+    site_enabled = get_security_setting("site_password_enabled", default=True)
+    operator_enabled = get_security_setting("operator_password_enabled", default=True)
+    return {
+        "site_password_enabled": site_enabled,
+        "operator_password_enabled": operator_enabled,
+    }
+
+
+@app.post("/api/security/config")
+def update_security_config(req: SecurityConfigUpdate, request: Request) -> dict[str, Any]:
+    """Update site or operator password protection settings. Requires password confirmation."""
+    pwd = (req.password or "").strip()
+    is_valid = (
+        pwd == OPERATOR_PASS
+        or pwd == SITE_GATE_PASS
+        or verify_operator_token(request)
+    )
+    if not is_valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication failed: Incorrect password. Only authorized administrators can update security settings.",
+        )
+
+    if req.site_password_enabled is not None:
+        set_security_setting("site_password_enabled", req.site_password_enabled)
+
+    if req.operator_password_enabled is not None:
+        set_security_setting("operator_password_enabled", req.operator_password_enabled)
+
+    site_enabled = get_security_setting("site_password_enabled", default=True)
+    operator_enabled = get_security_setting("operator_password_enabled", default=True)
+    return {
+        "status": "updated",
+        "site_password_enabled": site_enabled,
+        "operator_password_enabled": operator_enabled,
+        "message": "Security configuration updated successfully in Neon PostgreSQL.",
+    }
+
+
 @app.post("/api/auth/site-gate")
 def site_gate_login(req: LoginRequest) -> dict[str, Any]:
     """Authenticate website visitor credentials (bugatti:microchironn0)."""
+    if not get_security_setting("site_password_enabled", default=True):
+        return {
+            "status": "authenticated",
+            "site": "unlocked",
+            "message": "Site access granted (password disabled)",
+        }
+
     if req.username.strip().lower() == SITE_GATE_USER and req.password.strip() == SITE_GATE_PASS:
         return {
             "status": "authenticated",

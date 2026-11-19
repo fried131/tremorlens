@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Activity, Lock, KeyRound, Eye, EyeOff, AlertCircle, ArrowRight, RefreshCw, Shield, Globe2 } from 'lucide-react';
-import { loginSiteGate } from '../services/api';
+import { loginSiteGate, fetchSecurityConfig, isSiteProtectionEnabled } from '../services/api';
 
 interface SiteGateViewProps {
   onUnlock: () => void;
@@ -12,6 +12,18 @@ export const SiteGateView: React.FC<SiteGateViewProps> = ({ onUnlock }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isSiteProtectionEnabled()) {
+      onUnlock();
+      return;
+    }
+    fetchSecurityConfig().then((cfg) => {
+      if (!cfg.site_password_enabled) {
+        onUnlock();
+      }
+    }).catch(() => {});
+  }, [onUnlock]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
