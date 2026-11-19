@@ -25,6 +25,11 @@ export const SiteGateView: React.FC<SiteGateViewProps> = ({ onUnlock }) => {
     }).catch(() => {});
   }, [onUnlock]);
 
+  // If site protection is not enabled, NEVER display the login gatekeeper UI
+  if (!isSiteProtectionEnabled()) {
+    return null;
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);

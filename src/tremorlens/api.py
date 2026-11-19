@@ -141,56 +141,91 @@ class SecurityConfigUpdate(BaseModel):
     operator_password_enabled: bool | None = None
 
 
+_security_cache: dict[str, Any] = {"data": None, "ts": 0.0}
+_security_table_ready = False
+
+
 def init_security_table(session: Session) -> None:
-    session.execute(
-        text(
-            """
-        CREATE TABLE IF NOT EXISTS security_config (
-            key VARCHAR(64) PRIMARY KEY,
-            value VARCHAR(32) NOT NULL,
-            updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        );
-        """
-        )
-    )
-    session.commit()
-
-
-def get_security_setting(key: str, default: bool = True) -> bool:
+    global _security_table_ready
+    if _security_table_ready:
+        return
     try:
-        with get_db_session() as session:
-            init_security_table(session)
-            res = session.execute(
-                text("SELECT value FROM security_config WHERE key = :k"), {"k": key}
-            ).scalar()
-            if res is not None:
-                return str(res).strip().lower() == "true"
-            session.execute(
-                text("INSERT INTO security_config (key, value) VALUES (:k, :v) ON CONFLICT (key) DO NOTHING"),
-                {"k": key, "v": "true" if default else "false"},
-            )
-            session.commit()
-            return default
-    except Exception as exc:
-        logger.warning(f"Failed to fetch security setting {key}: {exc}")
-        return default
-
-
-def set_security_setting(key: str, value: bool) -> None:
-    with get_db_session() as session:
-        init_security_table(session)
         session.execute(
             text(
                 """
-            INSERT INTO security_config (key, value, updated_at)
-            VALUES (:k, :v, CURRENT_TIMESTAMP)
-            ON CONFLICT (key) DO UPDATE
-            SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS security_config (
+                key VARCHAR(64) PRIMARY KEY,
+                value VARCHAR(32) NOT NULL,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+            );
             """
-            ),
-            {"k": key, "v": "true" if value else "false"},
+            )
         )
         session.commit()
+        _security_table_ready = True
+    except Exception as exc:
+        logger.warning(f"init_security_table error: {exc}")
+
+
+def get_all_security_settings() -> dict[str, bool]:
+    global _security_cache
+    now = time.time()
+    if _security_cache["data"] is not None and (now - _security_cache["ts"]) < 15.0:
+        return dict(_security_cache["data"])
+
+    # Default fallback: site_password_enabled=False so visitors are never locked or flashed by default
+    defaults = {"site_password_enabled": False, "operator_password_enabled": True}
+    try:
+        with get_db_session() as session:
+            init_security_table(session)
+            rows = session.execute(text("SELECT key, value FROM security_config")).fetchall()
+            res = dict(defaults)
+            for row in rows:
+                k = str(row[0]).strip()
+                v = str(row[1]).strip().lower() == "true"
+                res[k] = v
+            _security_cache["data"] = res
+            _security_cache["ts"] = now
+            return res
+    except Exception as exc:
+        logger.warning(f"Failed to fetch security settings: {exc}")
+        if _security_cache["data"] is not None:
+            return dict(_security_cache["data"])
+        return defaults
+
+
+def get_security_setting(key: str, default: bool = False) -> bool:
+    settings = get_all_security_settings()
+    return settings.get(key, default)
+
+
+def set_security_setting(key: str, value: bool) -> None:
+    global _security_cache
+    try:
+        with get_db_session() as session:
+            init_security_table(session)
+            session.execute(
+                text(
+                    """
+                INSERT INTO security_config (key, value, updated_at)
+                VALUES (:k, :v, CURRENT_TIMESTAMP)
+                ON CONFLICT (key) DO UPDATE
+                SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP
+                """
+                ),
+                {"k": key, "v": "true" if value else "false"},
+            )
+            session.commit()
+    except Exception as exc:
+        logger.warning(f"Failed to save security setting {key}: {exc}")
+
+    # Immediately reflect in memory cache
+    if _security_cache["data"] is not None:
+        _security_cache["data"][key] = value
+        _security_cache["ts"] = time.time()
+    else:
+        _security_cache["data"] = {key: value}
+        _security_cache["ts"] = time.time()
 
 
 def verify_operator_token(request: Request) -> bool:
@@ -229,13 +264,13 @@ SITE_GATE_PASS = "microchironn0"
 
 
 @app.get("/api/security/config")
-def get_security_config() -> dict[str, Any]:
+def get_security_config(response: Response) -> dict[str, Any]:
     """Fetch current site and operator password protection settings."""
-    site_enabled = get_security_setting("site_password_enabled", default=True)
-    operator_enabled = get_security_setting("operator_password_enabled", default=True)
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    settings = get_all_security_settings()
     return {
-        "site_password_enabled": site_enabled,
-        "operator_password_enabled": operator_enabled,
+        "site_password_enabled": settings.get("site_password_enabled", False),
+        "operator_password_enabled": settings.get("operator_password_enabled", True),
     }
 
 
@@ -260,12 +295,11 @@ def update_security_config(req: SecurityConfigUpdate, request: Request) -> dict[
     if req.operator_password_enabled is not None:
         set_security_setting("operator_password_enabled", req.operator_password_enabled)
 
-    site_enabled = get_security_setting("site_password_enabled", default=True)
-    operator_enabled = get_security_setting("operator_password_enabled", default=True)
+    settings = get_all_security_settings()
     return {
         "status": "updated",
-        "site_password_enabled": site_enabled,
-        "operator_password_enabled": operator_enabled,
+        "site_password_enabled": settings.get("site_password_enabled", False),
+        "operator_password_enabled": settings.get("operator_password_enabled", True),
         "message": "Security configuration updated successfully in Neon PostgreSQL.",
     }
 

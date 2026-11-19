@@ -321,9 +321,11 @@ export interface SecurityConfig {
 export function isSiteProtectionEnabled(): boolean {
   try {
     const val = localStorage.getItem(SITE_PROTECTION_ENABLED_KEY);
-    return val === null ? true : val === 'true';
+    // CRITICAL: Default to false if not explicitly set to 'true'.
+    // If the database has password disabled, no user, phone, or new tab should ever be prompted with a password.
+    return val === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -338,16 +340,28 @@ export function isOperatorProtectionEnabled(): boolean {
 
 export async function fetchSecurityConfig(): Promise<SecurityConfig> {
   try {
-    const res = await fetch(`${API_BASE}/security/config`);
+    const res = await fetch(`${API_BASE}/security/config`, { cache: 'no-cache' });
     if (res.ok) {
       const data: SecurityConfig = await res.json();
-      localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, data.site_password_enabled ? 'true' : 'false');
-      localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, data.operator_password_enabled ? 'true' : 'false');
-      if (!data.site_password_enabled) {
+      const siteEnabled = Boolean(data.site_password_enabled);
+      const opEnabled = Boolean(data.operator_password_enabled);
+
+      localStorage.setItem(SITE_PROTECTION_ENABLED_KEY, siteEnabled ? 'true' : 'false');
+      localStorage.setItem(OPERATOR_PROTECTION_ENABLED_KEY, opEnabled ? 'true' : 'false');
+
+      if (!siteEnabled) {
         localStorage.setItem(SITE_GATE_STORAGE_KEY, 'true');
+      } else {
+        if (localStorage.getItem(SITE_GATE_STORAGE_KEY) !== 'true') {
+          localStorage.removeItem(SITE_GATE_STORAGE_KEY);
+        }
       }
+
       window.dispatchEvent(new Event('tremorlens_security_config_changed'));
-      return data;
+      return {
+        site_password_enabled: siteEnabled,
+        operator_password_enabled: opEnabled,
+      };
     }
   } catch (err) {
     console.warn('Failed to fetch security config from backend', err);
@@ -398,7 +412,7 @@ export function isSiteUnlocked(): boolean {
     }
     return localStorage.getItem(SITE_GATE_STORAGE_KEY) === 'true';
   } catch {
-    return false;
+    return true;
   }
 }
 

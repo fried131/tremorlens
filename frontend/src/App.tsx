@@ -38,11 +38,15 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchSecurityConfig().then((cfg) => {
-      if (!cfg.site_password_enabled) {
-        setIsSiteAuthenticated(true);
-      }
-    }).catch(() => {});
+    fetchSecurityConfig()
+      .then((cfg) => {
+        if (!cfg.site_password_enabled) {
+          setIsSiteAuthenticated(true);
+        } else if (!isSiteUnlocked()) {
+          setIsSiteAuthenticated(false);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -111,7 +115,7 @@ export const App: React.FC = () => {
     }
   };
 
-  if (!isSiteAuthenticated) {
+  if (!isSiteAuthenticated && isSiteProtectionEnabled()) {
     return <SiteGateView onUnlock={() => setIsSiteAuthenticated(true)} />;
   }
 
